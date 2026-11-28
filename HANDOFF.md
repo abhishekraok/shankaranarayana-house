@@ -9,7 +9,7 @@ committed) still apply.
 The private source is `Narsimha family VCD/Family video Narsimha- shankarnarayana.mpg`.
 Times below are approximate elapsed times in the original footage.
 
-- **3:28–3:33, God room.** The entrance stairs have warm pale risers, red oxide tread edges and a red bottom face.
+- **3:28–3:33, God room.** The entrance stairs have four warm pale risers, red oxide tread edges and a low red plinth.
 - **3:48–4:00, clock-side veranda.** The clock locates the long wooden bench with low end rails and the striped cloth on the wall.
 - **4:06–4:18, rear veranda.** The pan from the blue railing locates stacked boards on short feet, slumped sacks and the loop of hose.
 

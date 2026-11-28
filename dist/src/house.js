@@ -849,8 +849,8 @@ export function buildHouse(K) {
   const shrineTimber=mat('wood').clone();shrineTimber.color.setRGB(.60,.60,.57);
   const shrineWhite=mat('plaster').clone();shrineWhite.color.set('#f3f3ef');
   // Family VCD 03:28–03:33: warm pale risers sit between broad red oxide
-  // nosings, above the solid red face of the taller step at the foot.
-  const shrineRiser=shrineWhite.clone();shrineRiser.color.set('#c5b79a');
+  // nosings, with a red plinth band beneath the lowest pale face.
+  const shrineRiser=shrineWhite.clone();shrineRiser.color.set('#d4bb9e');
   const shrineNosing=.06;
   floor('Shrine raised floor',0,8.48,4.15,3.24,shrineFloor,'red',.63);
   for(let i=0;i<3;i++){
@@ -861,7 +861,9 @@ export function buildHouse(K) {
   floor('God room threshold',0,6.84,1.84,.24,shrineFloor,'red',.08);
   // The grey pocket now runs across the God room front at .075: one more step up to the
   // old stair foot. (The cheeks and the platform masonry are carried down to it below.)
-  b('God room red oxide bottom riser',0,(F+.075-shrineNosing)/2,5.5,1.78,F-.075-shrineNosing,.36,verandaRed);
+  const stairBaseTop=.235;
+  b('God room red oxide stair base',0,(stairBaseTop+.075)/2,5.5,1.78,stairBaseTop-.075,.36,verandaRed);
+  b('God room lowest pale stair riser',0,(F-shrineNosing+stairBaseTop)/2,5.5,1.78,F-shrineNosing-stairBaseTop,.36,shrineRiser);
   floor('God room red stair tread',0,5.5,1.82,.36,F,'red',shrineNosing);
   for(const side of [-1,1]){
     // White layered masonry carries the two side bays and heavy posts. 14.52.11: the platform fronts
