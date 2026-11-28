@@ -23,6 +23,9 @@ Retracing the camera pans in playback order exposed several details missed from 
 - **4:59–5:47.** From the Naga sitting platform the timber-lined grille, meter board and paneled door are visible in successive turns. Camera positions are approximate. The edit and zooms do not establish a continuous walking path into the room seen after 5:49.
 - **6:46–6:52.** The return pan along the west side of the God room shows bare earth, a hose beside the plinth, and two pieces resting on the ledge. The gate and blue side grille share the final view before the film cuts back to the water.
 
+The 3:20 entrance sill is walkable in both directions. At 4:14 the rear timber shutters are nearly closed behind the board stack. The 4:27 tilt shows three continuous oxide bands around the God-room corner and runoff on the outer limewash. The roof-lift control carries the rafters with the tall roof.
+The film cuts at 6:31.56. The later doorway shot turns out toward the west God-room ledge. Which doorway it shows, and whether it connects to the earlier dark room, remain unresolved.
+
 Furniture sizes and finishes are estimates. The model uses geometry and procedural materials for these details.
 
 ## 2026-10-11: bathing arcade open bays and room face

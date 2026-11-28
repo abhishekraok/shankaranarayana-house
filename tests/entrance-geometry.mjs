@@ -629,6 +629,15 @@ assert.ok(Math.abs(routes.at(-1).finalHeight-.45)<.01,'Raised floor starts in li
 // The VCD shows a clear bay between the lower hall and the court, with the
 // drying line above it. Walk the old post footprint and the sheet's former edge.
 houseRoute('Lower hall through open clock-side bay',[[4.1,5.1],[4.1,5.7],[4.68,5.7],[4.68,7.15]],.075,.034);
+// 4:27: the mouldings wrap around both rear corners without a notch.
+const shrineBands=house.children.filter(o=>o.name.startsWith('Patterned shrine '));
+for(const y of [1.75,2.70,3.65])for(const side of [-1,1]){
+  const ray=new THREE.Raycaster(new THREE.Vector3(HX+side*2.24,y,12.5),new THREE.Vector3(0,0,-1));
+  const hit=ray.intersectObjects(shrineBands,false)[0];
+  assert.ok(hit&&Math.abs(hit.point.z-12.125)<.002,'The rear moulding reaches the outside edge of its side return');
+}
+const tallShrineRoof=house.getObjectByName('Shrine tall tiled roof');
+assert.ok(tallShrineRoof.getObjectByName('Shrine tall roof exposed rafter'),'Lifting the roof must lift its rafters');
 // Follow the veranda past the draped bench, cross the filmed timber sill
 // into the clock-side room and return along the second bench to the ledge.
 houseRoute('Clock-side veranda and room threshold',[[10.4,14.1],[10.4,10.45],[12.7,10.45],[10.4,10.45],[10.4,6.2]]);

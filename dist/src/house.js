@@ -505,6 +505,11 @@ export function buildHouse(K) {
     K.blocker(cx,2.08,1.90,.31,F,3.4);
   }
   doorX(0,2.03,mainDoorWidth,F,2.7,1);
+  // VCD 3:20–3:22 and the reverse view IMG_20130720_175306 show a low
+  // sill across the doorway between the porch and the sunken inner strip.
+  const mainSillTop=.225;
+  const sillFinish=edgeStone.clone();sillFinish.color.set('#5f5a55');
+  floor('Main door low worn sill',0,2.045,mainDoorWidth,.36,mainSillTop,sillFinish,mainSillTop-EL);
   // The VCD's 5:42–5:49 pan shows dark timber and depth along this wall run.
   // The existing exterior grille keeps its trim while the room sees the recessed timber.
   grilleX(-7.9,1.90,1.7,F+.9,1.5,'cream','wood','blue',true);
@@ -998,12 +1003,14 @@ export function buildHouse(K) {
    const wovenMat=new THREE.Mesh(matGeometry,new THREE.MeshStandardMaterial({map:weave,alphaTest:.32,roughness:1,side:THREE.DoubleSide}));
    wovenMat.name='Rear veranda broken woven mat';wovenMat.position.set(4.36,boardTop+.70,15.04);g.add(wovenMat);
    K.blocker(stackMid,14.89,stackWidth,.71,bottom,boardTop+.80);
+   // VCD 4:14: the hose crosses the loose straw and its wide loop falls past the bottom plank.
    const hoseCurve=new THREE.CatmullRomCurve3([
-     [5.82,boardTop+.045,15.04],[5.72,boardTop+.04,14.57],[5.63,1.43,14.454],
-     [5.54,1.18,14.444],[5.42,.93,14.446],[5.62,.79,14.451],
-     [5.87,.81,14.455],[5.97,.96,14.457],[5.85,1.18,14.451],[5.72,1.32,14.452],
+     [5.43,boardTop+.047,14.74],[5.61,boardTop+.045,14.66],[5.88,boardTop+.049,14.55],[6.06,boardTop+.029,14.46],
+     [6.15,1.36,14.405],[6.31,1.21,14.408],[6.38,1.01,14.412],[6.33,.81,14.415],
+     [6.16,.67,14.419],[5.92,.63,14.423],[5.69,.73,14.425],[5.55,.92,14.420],
+     [5.58,1.16,14.417],[5.67,1.39,14.424],[5.76,boardTop+.031,14.54],[5.66,boardTop+.028,14.72],
    ].map(point=>new THREE.Vector3(...point)));
-   const hose=new THREE.Mesh(new THREE.TubeGeometry(hoseCurve,32,.017,6,false),new THREE.MeshStandardMaterial({color:'#4c6442',roughness:.9}));
+   const hose=new THREE.Mesh(new THREE.TubeGeometry(hoseCurve,46,.0145,6,false),new THREE.MeshStandardMaterial({color:'#4b674a',roughness:.9}));
    hose.name='Rear veranda hose over stored boards';g.add(hose);
   }
 
@@ -1214,19 +1221,9 @@ export function buildHouse(K) {
     K.beam(entryRoof,'God room side roof timber',[side*2.25,3.52,4.82],[side*2.25,3.52,7.08],.17,shrineTimber,.21);
     for(const z of [5.03,5.65,6.50])K.beam(entryRoof,'God room short exposed crossbeam',[side*2.02,3.56,z],[side*3.18,3.56,z],.14,shrineTimber,.18);
   }
-  wallZ('Shrine left wall',-2.05,6.98,10.1,.68,2.9,[{c:8.15,w:1.86,bottom:1.47,top:2.62}],'plaster',.22); // 14.52.16 / 14.46.10: sill about 2.15 m, head just under the long canopy
-  wallZ('Shrine right wall',2.05,6.98,10.1,.68,2.9,[{c:8.15,w:1.86,bottom:1.58,top:2.87}],'plaster',.22);
-  wallX('Shrine rear wall',-2.05,2.05,10.08,.68,2.9,[],'plaster',.22);
-  // (Four short red blocks stood on the side walls at y 1.28, left over from the old low band's trim.
-  // 14.52.16 / 14.46.10 / 14.48.07 show plain plaster over the black dado there.)
-  // 14.44.14 / 14.44.09 / 14.52.16 / 14.46.10: three broad patterned bands (about 0.25 m, at 1.75, 2.70 and
-  // 3.65 m) run round the tall block; on the west the lower two exist only behind the window.
-  // The bands start at the tall block's front corner (z 6.96): from z 6.0 their ends hung in the air beside the porch posts as red boxes (god-room.jpg shows none).
-  const shrineBandSpans=(side,y)=>side<0?(y===3.65?[[6.96,10.2]]:[[9.14,10.2]]):(y===1.75?[[6.96,10.2]]:[[6.96,7.16],[9.14,10.2]]);
-  for(const y of [1.75,2.70,3.65]) {
-    detail(0,y,10.22,4.32,.25,.10,'red');
-    for(const side of [-1,1])for(const [a,end] of shrineBandSpans(side,y))detail(side*2.2,y,(a+end)/2,.10,.25,end-a,'red');
-  }
+  wallZ('Shrine left wall',-2.05,6.98,9.97,.68,2.9,[{c:8.15,w:1.86,bottom:1.47,top:2.62}],'plaster',.22); // 14.52.16 / 14.46.10: sill about 2.15 m, head just under the long canopy
+  wallZ('Shrine right wall',2.05,6.98,9.97,.68,2.9,[{c:8.15,w:1.86,bottom:1.58,top:2.87}],'plaster',.22);
+  wallX('Shrine rear wall',-2.16,2.16,10.08,.68,2.9,[],'plaster',.22);
   // Pale floral/triangle decoration on the red shrine bands (14.44.14).
   const borderCanvas=document.createElement('canvas');borderCanvas.width=512;borderCanvas.height=64;
   const border=borderCanvas.getContext('2d');border.fillStyle='#764840';border.fillRect(0,0,512,64);
@@ -1234,16 +1231,9 @@ export function buildHouse(K) {
   // into the oxide farther down the wall.
   border.strokeStyle='#92685b';border.fillStyle='#92685b';border.lineWidth=2;
   for(let x=0;x<512;x+=64){border.beginPath();border.moveTo(x,56);border.lineTo(x+32,8);border.lineTo(x+64,56);border.stroke();for(let k=0;k<6;k++){const a=k*Math.PI/3;border.beginPath();border.ellipse(x+32+Math.cos(a)*9,35+Math.sin(a)*9,7,3,a,0,Math.PI*2);border.fill();}}
-  const borderMap=new THREE.CanvasTexture(borderCanvas);borderMap.colorSpace=THREE.SRGBColorSpace;borderMap.wrapS=THREE.RepeatWrapping;borderMap.repeat.x=2;
+  const borderMap=new THREE.CanvasTexture(borderCanvas);borderMap.colorSpace=THREE.SRGBColorSpace;
+  borderMap.wrapS=THREE.RepeatWrapping;borderMap.anisotropy=8;
   const bandMat=new THREE.MeshStandardMaterial({map:borderMap,roughness:1});
-  for(const y of [1.75,2.70,3.65]){
-    for(const side of [-1,1])for(const [a0,e0] of shrineBandSpans(side,y)){
-      const a=a0+.025,end=e0-.025,material=bandMat.clone(),map=borderMap.clone();map.repeat.x=2.6*(end-a)/4.15;map.offset.x=(a-6.025)/4.15*2.6;material.map=map;
-      const band=new THREE.Mesh(new THREE.PlaneGeometry(end-a,.25),material);band.position.set(side*2.255,y,(a+end)/2);band.rotation.y=side*Math.PI/2;band.name='Patterned shrine side band';g.add(band);
-    }
-    const material=bandMat.clone(),map=borderMap.clone();map.repeat.x=2.6*4.32/4.15;material.map=map;
-    const rear=new THREE.Mesh(new THREE.PlaneGeometry(4.32,.25),material);rear.position.set(0,y,10.275);rear.name='Patterned shrine rear band';g.add(rear);
-  }
   // 14.46.10, from the courtyard stair: open blue double grille rather
   // than an opaque shutter. The unseen opposite wall remains an estimate.
   const wornWindowBlue=K.M.blue.clone();wornWindowBlue.color.setRGB(.85,1.0,1.05);
@@ -2186,15 +2176,28 @@ export function buildHouse(K) {
      b('Rear veranda turquoise wall finish',(x0+x1)/2,(y0+y1)/2,Z,x1-x0,y1-y0,.016,verandaAqua);
    for(const [x0,x1] of [[2.92,11.727]])b('Rear veranda red dado',(x0+x1)/2,F+.225,Z-.012,x1-x0,.45,.012,dado);
    b('Rear veranda dark post at the colour change',-4.2,F+1.5,17.66,.18,3.0,.18,'wood');
-   // 14.30.57: an unpainted timber window, iron bars in its left half and a plank shutter in the right;
-   // bare plaster shows where the turquoise wash has come away around it.
-   const oldTimber=new THREE.MeshStandardMaterial({color:'#4a3a2c',roughness:.95}),dark=new THREE.MeshStandardMaterial({color:'#15120f',roughness:1}),plank=new THREE.MeshStandardMaterial({color:'#5a4634',roughness:.95});
-   b('Rear veranda timber window frame',5.7,F+1.45,17.72,1.26,1.46,.10,oldTimber);
-   b('Rear veranda window dark opening',5.975,F+1.45,17.664,.51,1.26,.012,dark);
-   for(let i=0;i<5;i++)b('Rear veranda window iron bar',5.775+i*.10,F+1.45,17.648,.03,1.26,.03,dark);
-   b('Rear veranda window mid rail',5.975,F+1.45,17.648,.51,.045,.035,oldTimber);
-   b('Rear veranda window plank shutter',5.425,F+1.45,17.655,.53,1.26,.03,plank);
-   for(const x of [5.29,5.425,5.56])b('Rear veranda window shutter joint',x,F+1.45,17.638,.008,1.26,.004,dark);
+   // The family VCD at 4:14 shows reddish shutters pulled almost shut, with daylight between them.
+   // 14.31.01 shows the timber frame and the fixed grille behind the open leaf.
+   const oldTimber=new THREE.MeshStandardMaterial({color:'#7a5744',roughness:.95});
+   const grilleIron=new THREE.MeshStandardMaterial({color:'#514236',roughness:1});
+   const shutterGrain=paintedMap(128,(ctx,n)=>{
+     ctx.fillStyle='#93624d';ctx.fillRect(0,0,n,n);
+     for(let i=0;i<96;i++){
+       const x=i*43%n,y=i*71%n;
+       ctx.strokeStyle=['#ba90776b','#63403360','#8b594963'][i%3];
+       ctx.lineWidth=.5+i%5*.29;ctx.beginPath();ctx.moveTo(x,y);ctx.quadraticCurveTo(x+Math.sin(i)*2,y+17,x+1,y+54);ctx.stroke();
+     }
+   },1);
+   for(const x of [5.122,6.278])b('Rear veranda window timber jamb',x,F+1.45,17.73,.122,1.46,.115,oldTimber);
+   for(const y of [F+.77,F+2.134])b('Rear veranda window timber rail',5.7,y,17.73,1.26,.086,.115,oldTimber);
+   for(let i=0;i<5;i++)b('Rear veranda window iron bar',5.775+i*.10,F+1.45,17.93,.035,1.30,.035,grilleIron);
+   b('Rear veranda window mid rail',5.975,F+1.45,17.93,.51,.050,.048,oldTimber);
+   const seams=new THREE.MeshStandardMaterial({color:'#624132',roughness:.96});
+   for(const [side,tint] of [[-1,'#ead5c7'],[1,'#fff9f2']]){
+     const x=5.7+side*.269,z=17.80+side*.010,wood=new THREE.MeshStandardMaterial({map:shutterGrain,color:tint,roughness:.95});
+     b('Rear veranda shutter leaf core',x,F+1.45,z+.021,.502,1.294,.034,seams);
+     for(const column of [-1,0,1])b('Rear veranda reddish shutter plank',x+column*.167,F+1.45,z,.163,1.294,.019,wood);
+   }
    // 14.30.57 / 14.31.01: the loss is ragged sheets, not spots: a pale band of bare plaster stands on the dado
    // up to the sill, climbs to the window head on the window's east side, and is deeper red-brown at its foot there.
    {let seed=3057;const rnd=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
@@ -2503,11 +2506,82 @@ export function buildHouse(K) {
   // entrance: plain plaster walls run up past a third patterned band to a tiled roof whose eave is
   // just under the main block's rear eave. The low roof modelled above stays as the entrance porch
   // roof and the room's ceiling. Authored after the deepening pass, in final coordinates.
-  {const base=3.56,top=5.3,z0=6.98,z1=11.97,zm=(z0+z1)/2,h=top-base,ym=(base+top)/2;
-   const band=new THREE.MeshStandardMaterial({color:'#8a4b45',roughness:1});
-   for(const x of [-2.05,2.05])b('Shrine tall upper wall',x,ym,zm,.22,h,z1-z0,'plaster'); // no fourth band at 4.18: the photos show three in all
+  {const base=3.58,top=5.3,z0=6.98,z1=12.04,h=top-base,ym=(base+top)/2;
+   const sideStart=z0+.12,sideEnd=z1-.22;
+   for(const x of [-2.05,2.05])b('Shrine tall upper wall',x,ym,(sideStart+sideEnd)/2,.22,h,sideEnd-sideStart,'plaster');
    b('Shrine tall upper wall',0,ym,z1-.11,4.32,h,.22,'plaster');
    b('Shrine tall upper wall',0,ym,z0+.02,4.32,h,.2,'plaster');
+
+   // The limewash in the 4:27 close-up is continuous across the masonry,
+   // with runoff at the corner and under the projecting window hood. Unwrap
+   // the two outer sides and rear wall together, respecting the window holes.
+   const perimeter=2*(z1-z0)+4.32,W=1280,H=448;
+   const washCanvas=document.createElement('canvas');washCanvas.width=W;washCanvas.height=H;
+   const wash=washCanvas.getContext('2d');
+   wash.fillStyle='#d3cdbe';wash.fillRect(0,0,W,H);
+   let seed=42727;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+   function stain(x,y,rx,ry,rgb,alpha){
+     wash.save();wash.translate(x,y);wash.scale(rx,ry);
+     const gr=wash.createRadialGradient(0,0,0,0,0,1);
+     gr.addColorStop(0,`rgba(${rgb},${alpha})`);gr.addColorStop(1,`rgba(${rgb},0)`);
+     wash.fillStyle=gr;wash.fillRect(-1,-1,2,2);wash.restore();
+   }
+   for(let i=0;i<940;i++)stain(rand()*W,rand()*H,3+rand()**2*68,3+rand()**2*29,
+     i%3===0?'152,122,82':i%3===1?'132,137,117':'236,229,214',.09+rand()*.21);
+   for(const distance of [9.09-z0,z1-z0,z1-z0+4.32,perimeter-(9.1-z0)]){
+     const corner=distance/perimeter*W;
+     for(let i=0;i<50;i++)stain(corner+(rand()-.5)*17,rand()*H,.7+rand()**2*5,2+rand()**2*24,'127,91,54',.14+rand()*.28);
+   }
+   for(let i=0;i<5800;i++){
+     wash.fillStyle=i%3===0?'#847b703b':'#ede3d02c';
+     wash.fillRect(rand()*W,rand()*H,.55+rand()*1.65,.55+rand()*1.9);
+   }
+   const washTex=new THREE.CanvasTexture(washCanvas);washTex.colorSpace=THREE.SRGBColorSpace;washTex.anisotropy=8;
+   const outerLime=new THREE.MeshStandardMaterial({map:washTex,roughness:.96});
+   for(const wall of g.children.filter(o=>/^Shrine (left wall|right wall|rear wall|tall upper wall)/.test(o.name))){
+     wall.updateMatrix();
+     const geo=wall.geometry,{position,normal,uv}=geo.attributes,inside=[],outside=[],v=new THREE.Vector3();
+     for(const face of geo.groups){
+       const indices=Array.from(geo.index.array.subarray(face.start,face.start+face.count));
+       const first=indices[0];v.fromBufferAttribute(position,first).applyMatrix4(wall.matrix);
+       const nx=normal.getX(first),nz=normal.getZ(first);
+       const side=nx*v.x>2.15,back=nz>.5&&Math.abs(v.z-z1)<.001;
+       if(!side&&!back){inside.push(...indices);continue;}
+       outside.push(...indices);
+       for(const i of indices){
+         v.fromBufferAttribute(position,i).applyMatrix4(wall.matrix);
+         const along=back?z1-z0+2.16-v.x:nx>0?v.z-z0:perimeter-(v.z-z0);
+         uv.setXY(i,along/perimeter,v.y/top);
+       }
+     }
+     if(!outside.length)continue;
+     geo.setIndex([...inside,...outside]);geo.clearGroups();
+     geo.addGroup(0,inside.length,0);geo.addGroup(inside.length,outside.length,1);
+     wall.material=[wall.material,outerLime];
+   }
+
+   // In the filmed tilt at 4:26–4:31 the side and rear returns read as one
+   // painted moulding. Build in final room coordinates so neither the trim
+   // nor its pattern stretches where the longer room joins the rear cap.
+   const bandFront=6.96,bandBack=12.125,bandHalf=2.25,thickness=.10;
+   const sideLength=bandBack-bandFront;
+   function shrineBand(name,x,y,z,w,d){
+     const mesh=b(name,x,y,z,w,.25,d,bandMat),{position,normal,uv}=mesh.geometry.attributes;
+     for(let i=0;i<position.count;i++){
+       const wx=x+position.getX(i),wz=z+position.getZ(i),nx=normal.getX(i),nz=normal.getZ(i);
+       const along=nz>.5?sideLength+bandHalf-wx:nx<-.5?sideLength+2*bandHalf+bandBack-wz:wz-bandFront;
+       const outward=nx*wx>2||nz>.5&&wz>bandBack-.001;
+       uv.setXY(i,along/1.62,outward?position.getY(i)/.25+.5:.99);
+     }
+   }
+   for(const y of [1.75,2.70,3.65]){
+     shrineBand('Patterned shrine rear band',0,y,bandBack-thickness/2,2*bandHalf,thickness);
+     for(const side of [-1,1]){
+       const spans=side<0?(y===3.65?[[bandFront,bandBack-thickness]]:[[9.14,bandBack-thickness]]):
+         (y===1.75?[[bandFront,bandBack-thickness]]:[[bandFront,7.16],[9.14,bandBack-thickness]]);
+       for(const [a,e] of spans)shrineBand('Patterned shrine side band',side*(bandHalf-thickness/2),y,(a+e)/2,thickness,e-a);
+     }
+   }
    // 14.52.16 / 14.48.31 / 14.48.07: the west side stands on a moulded base about a metre high, a
    // ledge at room-floor level over a dentilled neck, a roll and three laterite courses.
    {const lat=new THREE.MeshStandardMaterial({color:'#8a7a5f',roughness:1}),latLow=new THREE.MeshStandardMaterial({color:'#6d7048',roughness:1}),skin=new THREE.MeshStandardMaterial({color:'#8b8474',roughness:1});
@@ -2569,7 +2643,7 @@ export function buildHouse(K) {
     b('Shrine west black dado',-2.168,1.145,9.475,.012,.25,4.95,'black');b('Shrine east black dado',2.168,1.11,9.475,.012,.22,4.95,'black');}
    const tall=K.hipRoof(g,'Shrine tall tiled roof',0,9.475,5.4,6.15,top,1.15);
    tall.traverse(o=>{if(o.isMesh&&/tiles$/.test(o.name)){o.material=o.material.clone();o.material.color.multiplyScalar(.7);}});
-   for(let z=6.75;z<12.35;z+=.42)for(const side of [-1,1])K.beam(g,'Shrine tall roof exposed rafter',[side*2.68,top-.1,z],[side*2.0,top+.19,z],.06,shrineTimber,.08);
+   for(let z=6.75;z<12.35;z+=.42)for(const side of [-1,1])K.beam(tall,'Shrine tall roof exposed rafter',[side*2.68,top-.1,z],[side*2.0,top+.19,z],.06,shrineTimber,.08);
   }
   // All tiny repeated timber, grille and furniture parts are instanced by material.
   const unitBox=new THREE.BoxGeometry(1,1,1),o=new THREE.Object3D();
