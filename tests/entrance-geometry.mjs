@@ -626,6 +626,9 @@ for(const n of ['Inner sitting platform storage trunk','Inner sitting bay red st
 // User's note (game, 2026-10-02): this hall floor is at ground level; the raised red floor starts at the court railing line (x 6.85).
 houseRoute('Inner veranda to the right front room (no facade door, per user)',[[5.5,5.1],[5.5,3.1],[7,3.1]],.075,.07);
 assert.ok(Math.abs(routes.at(-1).finalHeight-.45)<.01,'Raised floor starts in line with the court railing');
+// The VCD shows a clear bay between the lower hall and the court, with the
+// drying line above it. Walk the old post footprint and the sheet's former edge.
+houseRoute('Lower hall through open clock-side bay',[[4.1,5.1],[4.1,5.7],[4.68,5.7],[4.68,7.15]],.075,.034);
 houseRoute('Entrance to left sitting bay',[[0,1.32],[2.65,1.32]],.075,.07);
 houseRoute('Entrance to right sitting bay',[[0,1.32],[-2.65,1.32]],.075,.07);
 houseRoute('Left sitting bay back to main door',[[2.65,1.32],[0,1.32],[0,3]],.75,.07);

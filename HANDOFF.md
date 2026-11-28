@@ -1,17 +1,19 @@
 # Handoff (2026-09-28)
 
 Claude's reconstruction handoff, updated after the local Codex fidelity pass below.
-Read AGENTS.md first; its rules (local commits only, no push or deploy, private photos never
-committed) still apply.
+Read AGENTS.md for the current commit, push, deployment and media rules.
 
 ## 2026-11-27 · House interior from Narasimha uncle’s family VCD
 
 The private source is `Narsimha family VCD/Family video Narsimha- shankarnarayana.mpg`.
-Times below are approximate elapsed times in the original footage.
+Use the repaired MP4 alongside the original for reliable seeking. Times are approximate.
 
-- **3:28–3:33, God room.** The entrance stairs have four warm pale risers, red oxide tread edges and a low red plinth.
+- **0:03–0:22 and 3:28–3:36, God room.** The gate has timber jambs, a sill and four rows of X braces. The bulb lights the recessed altar above the flute-playing figure and metal offering dishes. The entrance stairs have four warm pale risers, red oxide tread edges and a low red plinth.
 - **3:48–4:00, clock-side veranda.** The clock locates the long wooden bench with low end rails and the striped cloth on the wall.
-- **4:06–4:18, rear veranda.** The pan from the blue railing locates stacked boards on short feet, slumped sacks and the loop of hose.
+- **4:04–4:18, rear veranda.** The stack of wide boards on two feet forms the east end of the barrier. Sacks, a hose and loose material sit against it.
+- **4:32–4:36, inner courtyard.** The film shows a passage beneath drying cloth. The later corrugated divider in the 2011 photo belongs to a different configuration. The diagonal entrance photo also confirms the clear sightline from the hall to the blue railing.
+- **4:40–4:53, clock-side veranda.** A raised ledge and square, framed opening terminate the walkway. The round eave timber rests on the stone supports.
+- **5:44–5:47, peach-column hall.** The saved 175312 view locates the filmed five-panel door on the west wall. The 14.32.39 photo sequence shows the warm plaster and high vent. The footage around 6:32 does not establish where the adjoining doorway leads.
 
 Furniture sizes and finishes are estimates. The model uses geometry and procedural materials for these details.
 
