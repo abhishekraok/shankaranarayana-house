@@ -28,6 +28,13 @@ The film cuts at 6:31.56. The later doorway shot turns out toward the west God-r
 
 Furniture sizes and finishes are estimates. The model uses geometry and procedural materials for these details.
 
+**Film versus 2011 (Claude, 2026-11-27).** The VCD predates the 2011 photos. Where they disagree, the model follows 2011 and the owner's notes. The film shows a grey, rain-streaked stair parapet at 4:20–4:25; 14.46.21 shows it mossy green with pink coping. The film shows an unpainted timber God-room gate at 6:52; 14.37.41–14.37.50 show it blue. The sitting bays are empty by the owner's note, although the film shows a tall cupboard there at 5:24–5:38. Treat such differences as changes over time, not modelling errors.
+
+Still unplaced, pending the owner:
+- **5:16–5:43.** People sit on a low platform against a wall with a dark painted dado and stencilled border, a barred window and a cupboard (5:24–5:38). At 5:40 a long built-in ledge has a shallow alcove above it, beside dark polished floor near the white stepped block.
+- **5:47–6:29.** Right of the five-panel door are a pale pier, a narrow dark opening with items on its sill, and hanging cloth. The camera then enters a dark doorway into a store with peeling plaster, braces, cables, a hose coil and a dark tank-like pit. In the model the corner right of the door is the front facade's window onto the veranda, so this room has no place yet.
+- **6:32–6:42.** In a bright room, a closed five-panel door stands beside an open doorway to a passage with a slatted window. Shelves and a framed picture hang on the right wall. A tall slatted window comes next, then a doorway out to the court beside the west God-room ledge. Between z 2 and 12 the model's west range is one open run (peach hall, then west veranda), so no room there fits.
+
 ## 2026-10-11: bathing arcade open bays and room face
 
 - 14.58.05 / 14.59.39 / 15.14.02 / 15.20.29 / 15.21.47 / 15.27.07: open the west tiled
