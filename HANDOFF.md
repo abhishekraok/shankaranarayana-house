@@ -30,7 +30,15 @@ Furniture sizes and finishes are estimates. The model uses geometry and procedur
 
 **Film versus 2011 (Claude, 2026-11-27).** The VCD predates the 2011 photos. Where they disagree, the model follows 2011 and the owner's notes. The film shows a grey, rain-streaked stair parapet at 4:20–4:25; 14.46.21 shows it mossy green with pink coping. The film shows an unpainted timber God-room gate at 6:52; 14.37.41–14.37.50 show it blue. The sitting bays are empty by the owner's note, although the film shows a tall cupboard there at 5:24–5:38. Treat such differences as changes over time, not modelling errors.
 
-Still unplaced, pending the owner:
+The filmed route is in `docs/vcd-walk-route.json`. Each segment is `[title, [[filmSeconds, eye|0, aim, fov], ...]]` in world metres; `0` keeps the previous eye. The renderer and the side-by-side video script are in the Codex visualization folder for session 01a22028 (`walk-film.cjs`, `walk-film-video.py`, `validate-filmed-walk.cjs`). Every leg walks with the normal controls within 4 cm. Corrections made by Claude on 2026-11-27:
+- **3:48–4:01.** The camera stands in the court at about (0.3, 6.7) and looks east past the post at (3.8, 8.4). The film shows the bay left of that post open; the 2011 railing closes it. The old pose was inside a post. The court spot can be reached on foot along z 5.0, round the God-room steps.
+- **5:22–5:38 (new).** From the west platform, facing the front wall: the dark sitting-window leaf reads as the "cupboard", and the hanging wires belong to the meter board.
+- **5:40–5:43 (new).** From the passage, the "ledge with an alcove" is the west platform and its sitting-window recess. The film cuts at about 5:39.5, so the route splits there.
+- **6:52.** The pierced screen is the God-room gate (triangular gaps between the X braces), unpainted in the film. The pose is unchanged.
+
+The owner chose to skip the two rooms below.
+
+Still unplaced:
 - **5:16–5:43.** People sit on a low platform against a wall with a dark painted dado and stencilled border, a barred window and a cupboard (5:24–5:38). At 5:40 a long built-in ledge has a shallow alcove above it, beside dark polished floor near the white stepped block.
 - **5:47–6:29.** Right of the five-panel door are a pale pier, a narrow dark opening with items on its sill, and hanging cloth. The camera then enters a dark doorway into a store with peeling plaster, braces, cables, a hose coil and a dark tank-like pit. In the model the corner right of the door is the front facade's window onto the veranda, so this room has no place yet.
 - **6:32–6:42.** In a bright room, a closed five-panel door stands beside an open doorway to a passage with a slatted window. Shelves and a framed picture hang on the right wall. A tall slatted window comes next, then a doorway out to the court beside the west God-room ledge. Between z 2 and 12 the model's west range is one open run (peach hall, then west veranda), so no room there fits.
