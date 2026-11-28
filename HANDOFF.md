@@ -4,6 +4,17 @@ Claude's reconstruction handoff, updated after the local Codex fidelity pass bel
 Read AGENTS.md first; its rules (local commits only, no push or deploy, private photos never
 committed) still apply.
 
+## 2026-11-27 · House interior from Narasimha uncle’s family VCD
+
+The private source is `Narsimha family VCD/Family video Narsimha- shankarnarayana.mpg`.
+Times below are approximate elapsed times in the original footage.
+
+- **3:28–3:33, God room.** The entrance stairs have warm pale risers, red oxide tread edges and a red bottom face.
+- **3:48–4:00, clock-side veranda.** The clock locates the long wooden bench with low end rails and the striped cloth on the wall.
+- **4:06–4:18, rear veranda.** The pan from the blue railing locates stacked boards on short feet, slumped sacks and the loop of hose.
+
+Furniture sizes and finishes are estimates. The model uses geometry and procedural materials for these details.
+
 ## 2026-10-11: bathing arcade open bays and room face
 
 - 14.58.05 / 14.59.39 / 15.14.02 / 15.20.29 / 15.21.47 / 15.27.07: open the west tiled

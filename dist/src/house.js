@@ -717,17 +717,59 @@ export function buildHouse(K) {
   hangingCloth(8.99,.45,1.48,0xc2ac7f);
   // Narrow green woven border on the long white towel.
   b('Hanging towel green border',-8.52,1.72,9.39,.008,1.69,.025,new THREE.MeshStandardMaterial({color:0x55734a,roughness:1}));
-  // 14.44.22: slumped cloth sacks heaped on the floor against the wall, lower and broader than the upright pear shapes they were
-  for(const [x,z,sx,sy,sz,color] of [[-11.36,10.10,.40,.27,.50,0xc8c4ad],[-11.14,10.56,.33,.19,.40,0xd8d5c6],[-11.40,10.92,.35,.23,.42,0xa8985a]]){
+  function storageSack(name,x,base,z,sx,sy,sz,color,clothMap=null,gathered=false){
     const geom=new THREE.SphereGeometry(1,18,14),pos=geom.attributes.position;
     for(let i=0;i<pos.count;i++){
       const y=pos.getY(i),a=Math.atan2(pos.getZ(i),pos.getX(i));
       const pinch=1-.22*Math.max(0,y),fold=1+.06*Math.sin(a*3+y*2+x)+.03*Math.sin(a*7+1);
       const sq=v=>Math.sign(v)*Math.pow(Math.abs(v),.62); // a filled sack lying down: squarer in plan and flatter on top than an egg
-      pos.setXYZ(i,sq(pos.getX(i))*pinch*fold,Math.max(-.77,y>0?y*.8:y),sq(pos.getZ(i))*pinch*fold);
+      const neck=gathered?1-.72*Math.max(0,y)**1.5:1;
+      const crease=gathered?.055*Math.sin(8*a+2*y)*(.6+.4*y):0;
+      pos.setXYZ(i,sq(pos.getX(i))*pinch*(fold+crease)*neck+(gathered?.15*Math.max(0,y):0),
+        Math.max(-.77,y>0?y*(gathered?1.2:.8):y),sq(pos.getZ(i))*pinch*(fold+crease)*neck);
     }
-    geom.computeVertexNormals();const sack=new THREE.Mesh(geom,new THREE.MeshStandardMaterial({color,roughness:1}));
-    sack.name='Veranda stored fabric sack';sack.scale.set(sx*.82,sy,sz*.82);sack.rotation.y=z*2.3;sack.position.set(x,F+sy*.77,z);sack.castShadow=true;sack.receiveShadow=true;g.add(sack);
+    geom.computeVertexNormals();const sack=new THREE.Mesh(geom,new THREE.MeshStandardMaterial({color,map:clothMap,roughness:1}));
+    sack.name=name;sack.scale.set(sx*.82,sy,sz*.82);sack.rotation.y=z*2.3;sack.position.set(x,base+sy*.77,z);sack.castShadow=true;sack.receiveShadow=true;g.add(sack);
+  }
+  // 14.44.22: slumped cloth sacks heaped on the floor against the wall.
+  for(const [x,z,sx,sy,sz,color] of [[-11.36,10.10,.40,.27,.50,0xc8c4ad],[-11.14,10.56,.33,.19,.40,0xd8d5c6],[-11.40,10.92,.35,.23,.42,0xa8985a]])
+    storageSack('Veranda stored fabric sack',x,F,z,sx,sy,sz,color);
+
+  // Family VCD, 4:06–4:18: sacks on a stack of boards at the rear veranda's east end.
+  // Two feet under the boards leave a gap above the walking surface. The hose falls over the front edge.
+  {const bottom=F+.003,footHeight=.19,boardHeight=.087,courseCount=13;
+   const wood=new THREE.MeshStandardMaterial({name:'rear veranda stored boards',color:'#766b5c',roughness:1});
+   const darkWood=new THREE.MeshStandardMaterial({name:'rear veranda board ends',color:'#5d554a',roughness:1});
+   const boardBase=bottom+footHeight,boardTop=boardBase+courseCount*boardHeight;
+   for(const x of [4.75,6.62])detail(x,bottom+footHeight/2,14.87,.29,footHeight,.56,darkWood);
+   for(let row=0;row<courseCount;row++){
+     const x=5.675+.035*Math.sin(row*1.7),width=2.34+.07*Math.sin(row*2.2);
+     detail(x,boardBase+(row+.5)*boardHeight,14.89,width,boardHeight,.62,row%3===1?darkWood:wood);
+   }
+   const sackCloth=paintedMap(128,(ctx,n)=>{
+     ctx.fillStyle='#e6e0d2';ctx.fillRect(0,0,n,n);
+     for(let i=0;i<n;i+=3){
+       ctx.fillStyle='#8b806730';ctx.fillRect(i,0,1,n);ctx.fillRect(0,i,n,1);
+     }
+     for(const x of [36,40,86]){
+       ctx.strokeStyle='#77715e55';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,0);
+       ctx.bezierCurveTo(x-6,32,x+5,80,x,n);ctx.stroke();
+     }
+   },1);
+   for(const [x,z,lift,sx,sy,sz,color] of [
+     [4.75,14.9,0,.36,.24,.29,0x9d8664],[5.30,14.93,0,.41,.27,.33,0xa89b7c],
+     [5.96,14.91,0,.39,.23,.32,0x8d7d60],[6.54,14.91,0,.38,.25,.31,0xb09a77],
+     [5.28,14.96,.41,.28,.32,.29,0xb5b9ad],[5.93,14.95,.35,.29,.33,.25,0xc0c4b6],
+     [6.50,14.95,.38,.31,.30,.28,0xbfc0ad],
+   ])storageSack('Rear veranda sack on board stack',x,boardTop+lift,z,sx,sy,sz,color,sackCloth,lift>0);
+   K.blocker(5.675,14.89,2.44,.62,bottom,boardTop+.86);
+   const hoseCurve=new THREE.CatmullRomCurve3([
+     [5.52,boardTop+.09,15.04],[5.47,boardTop+.03,14.58],[5.33,1.61,14.439],
+     [5.22,1.24,14.429],[5.08,.96,14.433],[5.25,.79,14.435],
+     [5.49,.81,14.430],[5.60,1.00,14.435],[5.55,1.24,14.433],[5.40,1.42,14.441],
+   ].map(point=>new THREE.Vector3(...point)));
+   const hose=new THREE.Mesh(new THREE.TubeGeometry(hoseCurve,32,.017,6,false),new THREE.MeshStandardMaterial({color:'#485342',roughness:.9}));
+   hose.name='Rear veranda hose over stored boards';g.add(hose);
   }
 
   // Posts and exposed timber run continuously around the inner verandas.
@@ -806,17 +848,21 @@ export function buildHouse(K) {
   const gatePaint=new THREE.MeshStandardMaterial({map:gateMap,bumpMap:gateMap,bumpScale:.009,roughness:1});
   const shrineTimber=mat('wood').clone();shrineTimber.color.setRGB(.60,.60,.57);
   const shrineWhite=mat('plaster').clone();shrineWhite.color.set('#f3f3ef');
+  // Family VCD 03:28–03:33: warm pale risers sit between broad red oxide
+  // nosings, above the solid red face of the taller step at the foot.
+  const shrineRiser=shrineWhite.clone();shrineRiser.color.set('#c5b79a');
+  const shrineNosing=.06;
   floor('Shrine raised floor',0,8.48,4.15,3.24,shrineFloor,'red',.63);
   for(let i=0;i<3;i++){
     const z=5.68+i*.36,top=F+(i+1)*.21;
-    b('God room pale stair riser',0,(F+top-.045)/2,z+.18,1.78,top-F-.045,.36,shrineWhite);
-    floor('God room red stair tread',0,z+.18,1.82,.36,top,'red',.045);
+    b('God room pale stair riser',0,(F+top-shrineNosing)/2,z+.18,1.78,top-F-shrineNosing,.36,shrineRiser);
+    floor('God room red stair tread',0,z+.18,1.82,.36,top,'red',shrineNosing);
   }
   floor('God room threshold',0,6.84,1.84,.24,shrineFloor,'red',.08);
   // The grey pocket now runs across the God room front at .075: one more step up to the
   // old stair foot. (The cheeks and the platform masonry are carried down to it below.)
-  b('God room pale stair riser',0,(F+.075-.045)/2,5.5,1.78,F-.075-.045,.36,shrineWhite);
-  floor('God room red stair tread',0,5.5,1.82,.36,F,'red',.045);
+  b('God room red oxide bottom riser',0,(F+.075-shrineNosing)/2,5.5,1.78,F-.075-shrineNosing,.36,verandaRed);
+  floor('God room red stair tread',0,5.5,1.82,.36,F,'red',shrineNosing);
   for(const side of [-1,1]){
     // White layered masonry carries the two side bays and heavy posts. 14.52.11: the platform fronts
     // stand back from the stair foot, so the outer side of each cheek shows (as far as the posts allow).
@@ -1886,6 +1932,37 @@ export function buildHouse(K) {
   for(const dx of [-.36,.36])for(const dz of [-.27,.27])detail(-10.83+dx,F+.28,8.85+dz,.065,.56,.065,'wood');
   K.cylinder(g,'Table brass cup',-10.83,F+.68,8.85,.065,.052,.13,'gold',12);
   // 14.31.43: arched timber case, ivory numbered dial and floral lower glass.
+  // Narasimha's family VCD, about 3:48–4:00: a long seat against the wall,
+  // a low open rail across its end below the clock, and a striped cloth above.
+  {const seatX=11.28,seatZ=7.45,length=2.02,width=.65,seatY=F+.45;
+   const wood=new THREE.MeshStandardMaterial({color:'#604135',roughness:.83});
+   b('Clock-side wooden bench seat',seatX,seatY,seatZ,width,.065,length,wood);
+   for(const end of [-1,1]){
+     const z=seatZ+end*(length/2-.035);
+     for(const side of [-1,1]){
+       const x=seatX+side*(width/2-.035);
+       b('Clock-side bench leg and end upright',x,F+.34,z,.045,.68,.045,wood);
+     }
+     for(const height of [.19,.59,.68])
+       b('Clock-side bench end rail',seatX,F+height,z,width-.07,.035,.035,wood);
+   }
+   K.blocker(seatX,seatZ,width,length,F,F+.68);
+   const clothMap=paintedMap(128,(c,n)=>{
+     c.fillStyle='#b4aab3';c.fillRect(0,0,n,n);
+     for(let i=0;i<n;i+=23){c.fillStyle='#655c70';c.fillRect(i,0,5,n);c.fillRect(i+8,0,2,n);}
+   },1);
+   const cloth=new THREE.PlaneGeometry(.54,.55,18,12),pos=cloth.attributes.position;
+   for(let i=0;i<pos.count;i++){
+     const u=pos.getX(i),v=pos.getY(i),drop=.275-v;
+     pos.setZ(i,.025*Math.cos(37*u)*(1+drop)+drop*.018);
+     pos.setY(i,v-.026*Math.cos(u*Math.PI/.54));
+   }
+   cloth.computeVertexNormals();
+   const towel=new THREE.Mesh(cloth,new THREE.MeshStandardMaterial({map:clothMap,roughness:1,side:THREE.DoubleSide}));
+   towel.name='Clock-side hanging striped cloth';towel.rotation.y=-Math.PI/2;towel.position.set(11.65,2.12,6.94);
+   towel.castShadow=towel.receiveShadow=true;g.add(towel);
+   for(const z of [6.69,7.19,7.78])b('Clock-side wall peg',11.66,2.395,z,.15,.026,.035,wood);
+  }
   b('Clock bay vertical timber mounting strip',11.71,1.97,8.1,.055,3.02,.35,verandaTimber);
   const clock=new THREE.Group();clock.name='Photographed veranda pendulum clock';
   clock.position.set(11.68,2.55,8.1);clock.rotation.y=-Math.PI/2;g.add(clock);
