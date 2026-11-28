@@ -2382,6 +2382,23 @@ export function buildHouse(K) {
    towel.name='Clock-side hanging striped cloth';towel.rotation.y=-Math.PI/2;towel.position.set(11.65,2.12,6.94);
    towel.castShadow=towel.receiveShadow=true;g.add(towel);
    for(const z of [6.69,7.19,7.78])b('Clock-side wall peg',11.66,2.395,z,.15,.026,.035,wood);
+   // At 4:44 the hanging garments overlap in perspective along the wall
+   // beside the door. The 14.31.25 reverse view locates them below the beam.
+   for(const [z,width,drop,color] of [[8.75,.34,.62,0x514c46],[9.18,.46,.78,0xb8b4a5],
+     [9.55,.30,.55,0x99b6ad],[11.32,.38,.63,0xb5a497]]){
+     b('Clock-side timber clothing peg',11.62,2.69,z,.23,.035,.035,verandaTimber);
+     const geo=new THREE.PlaneGeometry(1,1,18,16),p=geo.attributes.position;
+     for(let i=0;i<p.count;i++){
+       const u=p.getX(i),v=.5-p.getY(i);
+       // Gathered at a single peg: both shoulders fall away from it.
+       p.setXYZ(i,11.53-.065*Math.sin(v*Math.PI)-(.012+.035*v)*Math.cos(19*u+v*2),
+         2.70-drop*v-.13*Math.abs(2*u)-.03*v*Math.sin(9*u+z),
+         z+width*u*(.40+1.20*v)+.037*Math.sin(v*4+z)*v);
+     }
+     geo.computeVertexNormals();
+     const garment=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,roughness:1,side:THREE.DoubleSide}));
+     garment.name='Cloth gathered on a clock-side wall peg';garment.castShadow=garment.receiveShadow=true;g.add(garment);
+   }
   }
   b('Clock bay vertical timber mounting strip',11.71,1.97,8.1,.055,3.02,.35,verandaTimber);
   const clock=new THREE.Group();clock.name='Photographed veranda pendulum clock';
