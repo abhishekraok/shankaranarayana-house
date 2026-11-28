@@ -629,6 +629,14 @@ assert.ok(Math.abs(routes.at(-1).finalHeight-.45)<.01,'Raised floor starts in li
 // The VCD shows a clear bay between the lower hall and the court, with the
 // drying line above it. Walk the old post footprint and the sheet's former edge.
 houseRoute('Lower hall through open clock-side bay',[[4.1,5.1],[4.1,5.7],[4.68,5.7],[4.68,7.15]],.075,.034);
+// Follow the veranda past the draped bench, cross the filmed timber sill
+// into the clock-side room and return along the second bench to the ledge.
+houseRoute('Clock-side veranda and room threshold',[[10.4,14.1],[10.4,10.45],[12.7,10.45],[10.4,10.45],[10.4,6.2]]);
+assert.ok(Math.abs(routes.at(-1).finalHeight-.79)<.01,'Walk reaches the raised end ledge');
+// World-space path from the blue rail to the stack, around the rear plinth
+// to see the stair, and back into the long view down the east side (4:04–4:36).
+checkRoute('Family film rear courtyard turn',[[1.75,8.17],[2.02,9.65],[1.95,10.75],
+  [-.92,13.55],[-4.10,13.80],[.22,13.62]],.035,.034);
 houseRoute('Entrance to left sitting bay',[[0,1.32],[2.65,1.32]],.075,.07);
 houseRoute('Entrance to right sitting bay',[[0,1.32],[-2.65,1.32]],.075,.07);
 houseRoute('Left sitting bay back to main door',[[2.65,1.32],[0,1.32],[0,3]],.75,.07);

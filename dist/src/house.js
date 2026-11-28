@@ -48,6 +48,22 @@ export function buildHouse(K) {
       for(let k=0;k<w;k++){const e=Math.sin(Math.PI*(k+.5)/w),g=c.createLinearGradient(0,y,0,y+h);g.addColorStop(0,'rgba(58,62,52,0)');g.addColorStop(.12,`rgba(58,62,52,${a*e*e})`);g.addColorStop(1,'rgba(58,62,52,0)');c.fillStyle=g;c.fillRect(x+k,y,1.05,h);}}
     for(let i=0;i<260;i++){const r=washRand()<.3;c.fillStyle=r?`rgba(150,82,56,${.06+washRand()*.14})`:`rgba(70,72,62,${.05+washRand()*.12})`;c.fillRect(washRand()*s,washRand()*s,1+washRand()*4,1+washRand()*4);}
   },.3)});
+  // The 4:37–4:54 pan follows one continuous limewashed wall. Weathering at
+  // ankle and waist height continues across the separate wall and window boxes.
+  const clockWash=new THREE.MeshStandardMaterial({roughness:.96,map:paintedMap(512,(c,n)=>{
+    c.fillStyle='#b7cfc7';c.fillRect(0,0,n,n);
+    let seed=440;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    // UV height repeats every four metres. Concentrate the discoloured
+    // limewash just above the oxide skirting and let it thin out upwards.
+    for(let i=0;i<4400;i++){
+      const x=rand()*n,y=(.85-.37*rand()**3)*n,r=.5+rand()**3*3.1;
+      const a=.07+rand()*.20;
+      c.fillStyle=i%5===0?`rgba(133,85,66,${a})`:`rgba(113,121,100,${a})`;
+      c.beginPath();c.ellipse(x,y,r,r*(.55+rand()*.75),rand()*3,0,Math.PI*2);c.fill();
+    }
+  },.5)});
+  clockWash.userData.worldAnchored=true;
+  K.baseGrime(clockWash,{top:1.35,strength:.48,tint:[.65,.61,.51]});
   const batches = new Map();
   const mat = key => typeof key === 'string' ? K.M[key] : key;
   const b = (name,x,y,z,w,h,d,m='plaster',solid=false) => K.box(g,name,x,y,z,w,h,d,m,solid);
@@ -106,8 +122,13 @@ export function buildHouse(K) {
       detail(px+s*.04,y+h*.68,pz,.05,.08,width*.42,'blue');
     }
   }
-  function grilleX(x,z,w=1.5,y=F+1.1,h=1.25,reveal='cream',back='wood',bar='blue') {
-    detail(x,y+h/2,z,w+.22,h+.22,.12,reveal);
+  function grilleX(x,z,w=1.5,y=F+1.1,h=1.25,reveal='cream',back='wood',bar='blue',recessFromRoom=false) {
+    if(recessFromRoom){
+      for(const side of [-1,1])detail(x+side*(w/2+.055),y+h/2,z,.11,h+.22,.12,reveal);
+      for(const edge of [y-.055,y+h+.055])detail(x,edge,z,w,.11,.12,reveal);
+    }else{
+      detail(x,y+h/2,z,w+.22,h+.22,.12,reveal);
+    }
     detail(x,y+h/2,z-.075,w,h,.1,back);
     for(const yy of [y,y+h*.5,y+h])detail(x,yy,z-.145,w+.1,.09,.08,bar);
     for(const xx of [x-w/2,x+w/2])detail(xx,y+h/2,z-.145,.085,h+.1,.08,bar);
@@ -169,13 +190,20 @@ export function buildHouse(K) {
   floor('Inner hall ground-level floor',(3.81+hallX)/2,4.085,hallX-3.81,3.83,.075,'stone',.08);
   floor('West rooms and passage',-10.2,12,3.6,12);
   // 14.31.25: the long side veranda floor is a dull, worn maroon oxide.
-  {const worn=K.M.pink.clone();worn.color.setRGB(.21,.21,.2);worn.roughness=.8; /* worn pink oxide: multipliers stay under 1 so the export keeps the colour */floor('East passage and stair base',9.65,12,4.7,12,F,worn);}
+  {const oxide=K.M.red.clone();oxide.color.set('#b99d9f');oxide.roughness=.54;
+   floor('East passage and stair base',9.65,12,4.7,12,F,oxide);}
   floor('Rear veranda',-.55,16.25,17.7,3.5,F+.003,greyCement); // 3 mm proud: its ends overlap the side passages' floors and flickered
   const dampCourt=mat('earth').clone();dampCourt.color.set('#b08774');dampCourt.roughness=.80; // 14.44.09 / 14.48.07 / courtyard.jpg: wet red laterite, not grey-green
   floor('Damp courtyard soil',-.55,10.25,15.7,8.5,.035,dampCourt,.08);
   // At 4:34 the camera looks down a strip of bare earth between the shrine
   // ledge and the blue rail. Keep the wetter photo-era growth at its margins.
   const eastCourtGrowth=x=>THREE.MathUtils.smoothstep(Math.abs(x-4.1),1.28,1.92);
+  // 6:48–6:51 shows a broad worn strip facing the west plinth, with growth at the stair wall.
+  const westCourtGrowth=(x,z)=>{
+    const length=THREE.MathUtils.smoothstep(z,6.10,6.95)*(1-THREE.MathUtils.smoothstep(z,10.85,12.00));
+    const width=1-THREE.MathUtils.smoothstep(Math.abs(x+3.89),.62,1.04);
+    return 1-.95*length*width;
+  };
   // 14.30.57 / 14.31.01 / 14.44.09: the court is green with weeds; the red soil shows only along the worn
   // paths, under the lean-tos and before the rear fence. One painted map over the whole court top.
   if(typeof document!=='undefined'){const W=1024,H=554,cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');
@@ -193,8 +221,9 @@ export function buildHouse(K) {
       d*=eastCourtGrowth(x);
       d*=.3+.7*Math.min(1,Math.max(0,(14.4-z)/.6));
       if(r()>d)continue;
-      const q=2.5+r()*6.5,gr=c.createRadialGradient(px,py,0,px,py,q);gr.addColorStop(0,`rgba(${greens[i%5]},${.55+r()*.4})`);gr.addColorStop(1,`rgba(${greens[i%5]},0)`);c.fillStyle=gr;c.fillRect(px-q,py-q,2*q,2*q);
-      if(i%2){c.fillStyle=`rgba(${i%4===1?'44,78,32':'150,176,96'},${.25+r()*.3})`;c.beginPath();c.ellipse(px+r()*8-4,py+r()*8-4,1+r()*2.5,.6+r()*1.2,r()*3,0,7);c.fill();}}
+      const cover=westCourtGrowth(x,z);
+      const q=2.5+r()*6.5,gr=c.createRadialGradient(px,py,0,px,py,q);gr.addColorStop(0,`rgba(${greens[i%5]},${cover*(.55+r()*.4)})`);gr.addColorStop(1,`rgba(${greens[i%5]},0)`);c.fillStyle=gr;c.fillRect(px-q,py-q,2*q,2*q);
+      if(i%2){c.fillStyle=`rgba(${i%4===1?'44,78,32':'150,176,96'},${cover*(.25+r()*.3)})`;c.beginPath();c.ellipse(px+r()*8-4,py+r()*8-4,1+r()*2.5,.6+r()*1.2,r()*3,0,7);c.fill();}}
     const cover=new THREE.CanvasTexture(cv);cover.colorSpace=THREE.SRGBColorSpace;cover.anisotropy=8;
     const coverMat=new THREE.MeshStandardMaterial({name:'court weed cover',map:cover,roughness:.95});
     const soil=g.children.at(-1),sp=soil.geometry.attributes.position,sn=soil.geometry.attributes.normal,su=soil.geometry.attributes.uv;
@@ -408,6 +437,9 @@ export function buildHouse(K) {
       for(const z of [doorZ-.340,doorZ+.340])detail(roomFace+.052,y,z,.010,.34,.019,panelEdge);
       for(const railY of [y-.16,y+.16])detail(roomFace+.052,railY,doorZ,.010,.019,.66,panelEdge);
     }
+    // 5:46, dark latch on the jamb side of the middle panel.
+    b('Peach bay door iron latch',roomFace+.061,F+1.21,doorZ-.34,.024,.04,.146,'black');
+    b('Peach bay door iron latch keeper',roomFace+.061,F+1.21,doorZ-.414,.024,.079,.031,'black');
     for(const [a,e] of [[2.175,doorZ-doorW/2-.043],[doorZ+doorW/2+.043,z1]])
       b('Peach bay oxide skirting',roomFace+.008,F+.115,(a+e)/2,.018,.23,e-a,verandaRed);
   }
@@ -421,8 +453,11 @@ export function buildHouse(K) {
    floor('Clock-side room floor',xm,zm,x1-x0,z1-z0,F,'red',.2);
    b('Clock-side room ceiling boards',xm,F+h-.025,zm,x1-x0,.04,z1-z0,'wood');
    K.hipRoof(g,'Clock-side room tiled roof',xm,zm,x1-x0+.9,z1-z0+.9,F+h,.9);
-   for(const z of [9.905,10.995])b('Clock-side room door dark timber jamb',11.72,F+1.15,z,.1,2.3,.09,'wood');
-   b('Clock-side room door dark timber head',11.72,F+2.34,10.45,.1,.1,1.18,'wood');
+   // 4:40–4:43: dark timber wraps all the way through the reveal. The sill
+   // is shallow enough to step over from the oxide veranda into the room.
+   for(const z of [9.977,10.923])b('Clock-side room door dark timber jamb',11.86,F+1.15,z,.40,2.3,.085,verandaTimber,true);
+   b('Clock-side room door dark timber head',11.86,F+2.30,10.45,.40,.10,1.03,verandaTimber);
+   floor('Clock-side room worn threshold',11.86,10.45,.39,.87,F+.075,verandaTimber,.075);
    const leaf=b('Clock-side room open door leaf',12.3,F+1.12,10.0,.9,2.22,.05,'wood');leaf.rotation.y=-.35;
    // Kept inside the end walls (their ends ran through them at z 8.6 and 12.4) and carried on wall cleats instead of hanging in the air.
    for(const [z,y] of [[9.4,1.2],[11.6,1.6]]){b('Clock-side room storage shelf',14.95,F+y,z,.5,.05,1.2,'wood');
@@ -470,7 +505,24 @@ export function buildHouse(K) {
     K.blocker(cx,2.08,1.90,.31,F,3.4);
   }
   doorX(0,2.03,mainDoorWidth,F,2.7,1);
-  grilleX(-7.9,1.90,1.7,F+.9,1.5);
+  // The VCD's 5:42–5:49 pan shows dark timber and depth along this wall run.
+  // The existing exterior grille keeps its trim while the room sees the recessed timber.
+  grilleX(-7.9,1.90,1.7,F+.9,1.5,'cream','wood','blue',true);
+  detail(-7.9,F+1.65,1.878,1.70,1.5,.012,verandaTimber);
+  for(const x of [-8.718,-7.082])detail(x,F+1.65,2.025,.064,1.5,.29,verandaTimber);
+  for(const y of [F+.933,F+2.368])detail(-7.9,y,2.025,1.57,.064,.29,verandaTimber);
+  for(const x of [-8.325,-7.9,-7.475])detail(x,F+1.65,1.880,.013,1.38,.012,'black');
+
+  // 175312 and turning 135 degrees 3 show the dark meter board beside the drying line.
+  {const boardX=-4.82,wallFace=2.175,insulator=new THREE.MeshStandardMaterial({color:'#7d7463',roughness:.9});
+   b('Naga hall timber meter board',boardX,2.78,wallFace+.025,.43,.41,.052,verandaTimber);
+   b('Naga hall meter enclosure',boardX-.06,2.83,wallFace+.062,.21,.22,.038,'black');
+   for(const x of [boardX-.11,boardX-.055,boardX,boardX+.12])
+     detail(x,2.69,wallFace+.066,.031,.045,.026,insulator);
+   const points=[[.03,2.59,2.23],[.03,2.51,2.23],[.11,2.44,2.225],[.12,2.37,2.205],[.09,2.35,2.20]];
+   const cable=new THREE.CatmullRomCurve3(points.map(([x,y,z])=>new THREE.Vector3(boardX+x,y,z)));
+   const wire=new THREE.Mesh(new THREE.TubeGeometry(cable,16,.007,5,false),K.M.black);
+   wire.name='Naga hall meter wire';g.add(wire);}
   const entranceOchre=new THREE.MeshStandardMaterial({color:0x988258,roughness:.98});
   // 14.56.56 / 14.57.08: warm worn ochre and rounded blue mouldings on
   // the sitting window. Procedural paint keeps the private photos out of assets.
@@ -698,21 +750,26 @@ export function buildHouse(K) {
   // User's note (game, east passage): the gap beside the partition showed the wing's roof; plain turquoise wall instead.
   // Family VCD, 4:40–4:53: the closed end of the maroon passage has a raised ledge and a square timber opening.
   {const endZ=5.66,windowX=10.36,windowWidth=1.08,sill=.98,head=2.08;
-   wallX('East passage front end wall',9.05,11.76,endZ,F,3.1,[{c:windowX,w:windowWidth,bottom:sill,top:head}],verandaAqua,.12);
+   wallX('East passage front end wall',9.05,11.76,endZ,F,3.1,[{c:windowX,w:windowWidth,bottom:sill,top:head}],clockWash,.12);
    for(const x of [windowX-windowWidth/2,windowX+windowWidth/2])
      b('Clock-side end window jamb',x,F+(sill+head)/2,endZ,.085,head-sill+.16,.16,verandaTimber);
    for(const y of [F+sill,F+head])
      b('Clock-side end window rail',windowX,y,endZ,windowWidth+.075,.075,.18,verandaTimber);
+   // The top slots are exposed; the hanging fabric falls in front of the
+   // bars. From the approach the old assembly read as a bare grille.
    for(let x=windowX-.43;x<=windowX+.44;x+=.107)
-     detail(x,F+(sill+head)/2,endZ,.032,head-sill,.038,verandaTimber);
-   const cloth=new THREE.PlaneGeometry(.46,.88,12,10),points=cloth.attributes.position;
+     detail(x,F+(sill+head)/2,endZ-.045,.019,head-sill,.025,verandaTimber);
+   const cloth=new THREE.PlaneGeometry(.93,1.02,24,16),points=cloth.attributes.position;
    for(let i=0;i<points.count;i++){
-     const x=points.getX(i),y=points.getY(i),drop=.5-y/.88;
-     points.setXYZ(i,x+.04*drop,y+.06*drop*Math.cos(x*10),.025*Math.sin(x*39+drop));
+     const x=points.getX(i),y=points.getY(i),drop=.5-y/1.02,u=x/.93+.5;
+     points.setXYZ(i,x+.055*Math.sin(Math.PI*drop)*Math.sin(u*8),
+       y-.22*(1-drop)*Math.sin(Math.PI*u)+.035*drop*Math.sin(13*u),
+       .036*Math.sin(26*u+4*drop)+.019*Math.sin(9*u-3*drop));
    }
    cloth.computeVertexNormals();
-   const drape=new THREE.Mesh(cloth,new THREE.MeshStandardMaterial({color:'#a8a597',roughness:1,side:THREE.DoubleSide}));
-   drape.name='Clock-side end window drape';drape.position.set(windowX+.23,1.98,endZ-.047);g.add(drape);
+   const drape=new THREE.Mesh(cloth,new THREE.MeshStandardMaterial({color:'#736e61',roughness:1,side:THREE.DoubleSide}));
+   drape.name='Clock-side end window drape';drape.position.set(windowX+.012,F+sill+.54,endZ+.045);
+   drape.castShadow=drape.receiveShadow=true;g.add(drape);
    K.blocker(windowX,endZ,windowWidth,.16,F+sill,F+head);
    const ledgeTop=F+.34;
    floor('Clock-side veranda end ledge',10.405,6.13,2.69,.82,ledgeTop,verandaRed,.34);
@@ -780,6 +837,25 @@ export function buildHouse(K) {
   hangingCloth(9.65,.66,1.70,0xdad9c9);
   hangingCloth(8.35,.53,1.14,0xa74355);
   hangingCloth(8.99,.45,1.48,0xc2ac7f);
+  // The 3:49–4:05 pan passes the long light cloth at the blue railing
+  // before it reveals the boards. The line ties to the veranda posts.
+  {const a=8.4,e=11.6,x=7.51,top=z=>2.80-.105*Math.sin(Math.PI*(z-a)/(e-a));
+   const points=[];
+   for(let i=0;i<=16;i++){const z=a+(e-a)*i/16;points.push(new THREE.Vector3(x,top(z),z));}
+   const line=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),22,.009,6,false),verandaTimber);
+   line.name='Drying line along the east veranda rail';g.add(line);
+   for(const [z,w,h,color] of [[8.88,.60,1.10,0xc9cea8],[9.69,.76,.83,0x718165],[10.68,.62,.41,0xc7bdab]]){
+     const cloth=hangingCloth(z,w,h,color);
+     cloth.name='Folded washing above the blue rail';cloth.position.set(x,top(z)-h/2,z);
+     const p=cloth.geometry.attributes.position;
+     for(let i=0;i<p.count;i++){
+       const u=p.getX(i),v=p.getY(i),drop=.5-v/h;
+       p.setXYZ(i,u+.036*drop*Math.sin(z),v+top(z-u)-top(z)-drop*.042*Math.cos(u*5+z),
+         p.getZ(i)+.035*Math.sin(18*u+2*drop)*drop);
+     }
+     cloth.geometry.computeVertexNormals();
+   }
+  }
   // Narrow green woven border on the long white towel.
   b('Hanging towel green border',-8.52,1.72,9.39,.008,1.69,.025,new THREE.MeshStandardMaterial({color:0x55734a,roughness:1}));
   function storageSack(name,x,base,z,sx,sy,sz,color,clothMap=null,gathered=false,turn=z*2.3){
@@ -796,7 +872,7 @@ export function buildHouse(K) {
          Math.max(-.77,y>0?y*(gathered?1.07:.8):y),sq(pos.getZ(i))*pinch*(fold+crease)*neck);
     }
     geom.computeVertexNormals();const sack=new THREE.Mesh(geom,new THREE.MeshStandardMaterial({color,map:clothMap,roughness:1}));
-    sack.name=name;sack.scale.set(sx*.82,sy,sz*.82);sack.rotation.y=turn;sack.position.set(x,base+sy*.77,z);sack.castShadow=true;sack.receiveShadow=true;g.add(sack);
+    sack.name=name;sack.scale.set(sx*.82,sy,sz*.82);sack.rotation.y=turn;sack.position.set(x,base+sy*.77,z);sack.castShadow=true;sack.receiveShadow=true;g.add(sack);return sack;
   }
   // 14.44.22: slumped cloth sacks heaped on the floor against the wall.
   for(const [x,z,sx,sy,sz,color] of [[-11.36,10.10,.40,.27,.50,0xc8c4ad],[-11.14,10.56,.33,.19,.40,0xd8d5c6],[-11.40,10.92,.35,.23,.42,0xa8985a]])
@@ -805,54 +881,122 @@ export function buildHouse(K) {
   // Family VCD, 4:06–4:18: the thin, irregular boards are piled on two short feet across this bay.
   // Their exposed ends are in front of the sacks, and the hose drapes along those ends.
   {const bottom=F+.003,footHeight=.205,courseHeight=.071,courseCount=12;
-   const wood=new THREE.MeshStandardMaterial({name:'rear veranda stored boards',color:'#8c796a',roughness:1});
    const darkWood=new THREE.MeshStandardMaterial({name:'rear veranda board ends',color:'#65594d',roughness:1});
    const boardBase=bottom+footHeight,boardTop=boardBase+courseCount*courseHeight;
    const stackWidth=rearScreenEnd-rearStackStart,stackMid=(rearScreenEnd+rearStackStart)/2;
    for(const x of [3.95,6.89])detail(x,bottom+footHeight/2,14.89,.30,footHeight,.53,darkWood);
+   const plankGrain=paintedMap(256,(ctx,n)=>{
+     ctx.fillStyle='#c0b3a2';ctx.fillRect(0,0,n,n);
+     for(let i=0;i<145;i++){
+       const y=i*47%n,x=i*53%n,length=26+i*29%196;
+       ctx.strokeStyle=['#44372d51','#f4e8d86a','#76605351'][i%3];
+       ctx.lineWidth=.45+i%5*.24;ctx.beginPath();ctx.moveTo(x,y);
+       ctx.bezierCurveTo(x+length*.34,y+Math.sin(i)*3,x+length*.81,y-2,x+length,y+Math.cos(i)*2);ctx.stroke();
+     }
+     for(const [x,y] of [[24,55],[134,182],[234,96]]){
+       const shadow=ctx.createRadialGradient(x,y,0,x,y,75);
+       shadow.addColorStop(0,'#47362979');shadow.addColorStop(1,'#47362900');
+       ctx.fillStyle=shadow;ctx.fillRect(x-75,y-75,150,150);
+     }
+   },1);
+   const plankGeometry=new THREE.BoxGeometry(1,1,1,18,1,2),plankPoints=plankGeometry.attributes.position;
+   for(let i=0;i<plankPoints.count;i++){
+     const x=plankPoints.getX(i),y=plankPoints.getY(i),z=plankPoints.getZ(i);
+     plankPoints.setXYZ(i,x,y+.069*Math.sin(x*16)+.035*Math.sin(x*34),z+(z<0?.023*Math.sin(x*23)+.018*Math.sin(x*47):0));
+   }
+   plankGeometry.computeVertexNormals();
+   const plankMaterial=new THREE.MeshStandardMaterial({map:plankGrain,roughness:.96});
+   const boardColours=['#aaa8a3','#8f7d74','#a7917d','#b3aaa1','#806d62','#a8a6a0'];
+   const breaks=new Map([[2,.39],[5,.68],[8,.27],[10,.76]]),boards=[];
    for(let row=0;row<courseCount;row++){
-     const x=stackMid+.015*Math.sin(row*1.7),width=stackWidth+.035*Math.sin(row*2.2);
-     const front=14.535+.025*Math.sin(row*1.6),depth=15.24-front;
-     const height=row===0||row===courseCount-1?courseHeight:.055+.01*Math.sin(row*3.1);
-     const y=boardBase+(row+.5)*courseHeight;
-     detail(x,y,front+depth/2,width,height,depth,row%3===1?darkWood:wood);
+     const end=stackWidth+.061*Math.sin(row*2.13),start=.032*Math.sin(row*2.7);
+     const joint=breaks.get(row),spans=joint?[[start,stackWidth*joint-.022],[stackWidth*joint+.025,end]]:[[start,end]];
+     const height=row===0||row===courseCount-1?courseHeight:.049+.015*Math.sin(row*2.9);
+     for(const [i,[a,e]] of spans.entries()){
+       const front=14.54+.053*Math.sin(row*2.34+i*.9),depth=15.24-front;
+       const y=boardBase+(row+.5)*courseHeight+i*.009;
+       const slope=row===0||row===courseCount-1?0:.008*Math.sin(row*2.15+i*.7);
+       boards.push([rearStackStart+(a+e)/2,y,front+depth/2,e-a,height,depth,slope,boardColours[(row+i*2)%boardColours.length]]);
+     }
      if(row>0)for(const pad of [4.03,6.80])
-       detail(pad,y-courseHeight/2,15.10,.14,.026,.19,darkWood);
+       detail(pad,boardBase+row*courseHeight,15.10,.14,.026,.19,darkWood);
    }
+   const timberStack=new THREE.InstancedMesh(plankGeometry,plankMaterial,boards.length);
+   timberStack.name='Rear veranda irregular stored planks';g.add(timberStack);
+   const plankPose=new THREE.Object3D();
+   boards.forEach(([x,y,z,w,h,d,slope,colour],i)=>{
+     plankPose.position.set(x,y,z);plankPose.scale.set(w,h,d);plankPose.rotation.z=slope;plankPose.updateMatrix();
+     timberStack.setMatrixAt(i,plankPose.matrix);timberStack.setColorAt(i,new THREE.Color(colour));
+   });
    const sackCloth=paintedMap(128,(ctx,n)=>{
-     ctx.fillStyle='#e6e0d2';ctx.fillRect(0,0,n,n);
-     for(let i=0;i<n;i+=3){
-       ctx.fillStyle='#8b806730';ctx.fillRect(i,0,1,n);ctx.fillRect(0,i,n,1);
+     ctx.fillStyle='#e9e2d7';ctx.fillRect(0,0,n,n);
+     for(let i=0;i<n;i++){
+       ctx.fillStyle=i%4===0?'#796b5229':'#a8997f13';ctx.fillRect(i,0,1,n);ctx.fillRect(0,i,n,1);
      }
-     for(const x of [36,40,86]){
-       ctx.strokeStyle='#77715e55';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,0);
-       ctx.bezierCurveTo(x-6,32,x+5,80,x,n);ctx.stroke();
+     for(let i=0;i<19;i++){
+       const x=(i*37)%n,y=(i*53)%n,r=12+i%7;
+       const wash=ctx.createRadialGradient(x,y,0,x,y,r);
+       wash.addColorStop(0,i%3===0?'#75604952':'#fffdf331');wash.addColorStop(1,'#75604900');
+       ctx.fillStyle=wash;ctx.fillRect(x-r,y-r,2*r,2*r);
      }
-   },1);
-   const strawMap=paintedMap(128,(ctx,n)=>{
-     ctx.fillStyle='#8a7950';ctx.fillRect(0,0,n,n);
-     for(let i=0;i<150;i++){
-       ctx.strokeStyle=i%3===0?'#bba574':i%3===1?'#685a35':'#a48e56';
-       const y=i*53%n;ctx.lineWidth=.4+(i%7)*.13;ctx.beginPath();
-       ctx.moveTo(0,y);ctx.lineTo(n,y+4*Math.sin(i*1.7));ctx.stroke();
+     for(const x of [33,68,91]){
+       ctx.strokeStyle='#746b581f';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,0);
+       ctx.bezierCurveTo(x-9,38,x+8,80,x,n);ctx.stroke();
      }
    },1);
-   const strawGeometry=new THREE.PlaneGeometry(1.81,.53,20,8);
-   strawGeometry.rotateX(-Math.PI/2);
-   const strawPoints=strawGeometry.attributes.position;
-   for(let i=0;i<strawPoints.count;i++){
-     const x=strawPoints.getX(i),z=strawPoints.getZ(i),edge=Math.max(0,-z-.15)/.115;
-     strawPoints.setXYZ(i,x,.012*Math.sin(x*39+z*4)-.061*edge*edge,z+.019*edge*Math.cos(x*81));
+   for(const [x,z,lift,sx,sy,sz,color,gathered,turn,lean] of [
+     [3.91,14.94,0,.51,.15,.34,0x9c8464,false,.48,.10],[4.50,14.91,0,.53,.25,.37,0xa28a65,false,-.54,-.10],
+     [5.08,14.93,0,.28,.32,.28,0x82735b,true,.54,-.19],[5.59,14.98,0,.47,.15,.29,0x9f8a56,false,-.38,.07],
+     [5.95,15.07,0,.25,.35,.24,0xc4c4b9,true,.79,-.25],[6.37,15.03,0,.31,.25,.26,0xaaa99a,true,.09,.21],
+     [6.80,14.95,0,.25,.32,.29,0xa6a69a,true,-.03,.15],[4.48,15.03,.335,.37,.23,.28,0xc1c2b7,false,-.44,-.36],
+   ]){
+     const sack=storageSack('Rear veranda sack on board stack',x,boardTop+lift,z,sx,sy,sz,color,sackCloth,gathered,turn);
+     sack.rotation.z=lean;sack.updateMatrix();
+     const bearing=new THREE.Box3().setFromObject(sack);
+     sack.position.y+=boardTop+lift-bearing.min.y;
    }
-   strawGeometry.computeVertexNormals();
-   const straw=new THREE.Mesh(strawGeometry,new THREE.MeshStandardMaterial({map:strawMap,roughness:1,side:THREE.DoubleSide}));
-   straw.name='Rear veranda loose straw over boards';straw.position.set(5.77,boardTop+.020,14.75);g.add(straw);
-   for(const [x,z,lift,sx,sy,sz,color,gathered,turn] of [
-     [3.96,14.91,0,.46,.20,.33,0xa18b67,false,.36],[4.53,14.91,0,.48,.24,.36,0xa28a65,false,-.61],
-     [5.11,14.90,0,.46,.18,.32,0x927e57,false,-.15],[5.72,14.98,0,.38,.32,.30,0xb8b6aa,true,.77],
-     [6.15,15.03,0,.31,.25,.25,0xa5a59c,true,.21],[6.59,14.99,0,.36,.34,.30,0xbbbbae,true,-.74],
-     [6.97,14.91,0,.32,.18,.25,0xa2977f,false,.10],[4.50,14.99,.346,.31,.29,.25,0xb8bab0,true,-.60],
-   ])storageSack('Rear veranda sack on board stack',x,boardTop+lift,z,sx,sy,sz,color,sackCloth,gathered,turn);
+   // Loose stalks spill forward over the top course. The bent woven sheet rests across the two right-hand bags.
+   const strawVertices=[],strawColours=[],strawTones=['#c8a975','#917746','#776139','#ae9457'].map(c=>new THREE.Color(c));
+   for(let i=0;i<100;i++){
+     const x=5.97+.72*Math.sin(i*2.31),z=14.67+.13*Math.cos(i*1.33);
+     const length=.24+.54*Math.abs(Math.sin(i*3.13+i*i*.018)),width=.006+i%5*.002;
+     const angle=.44*Math.sin(i*1.9),dx=Math.cos(angle)*length/2,dz=Math.sin(angle)*length/2;
+     const y=boardTop+.017+.033*Math.abs(Math.sin(i*4.9));
+     const tip=(tipX,tipZ)=>[tipX,y-.13*Math.max(0,(14.64-tipZ)/.16),tipZ];
+     const a=tip(x-dx,z-dz),b=tip(x+dx,z+dz),mid=[x,y+.018*Math.sin(i*.73),z];
+     for(const [u,v] of [[a,mid],[mid,b]]){
+       const side=p=>[p[0],p[1],p[2]+width];
+       for(const p of [u,v,side(v),u,side(v),side(u)]){
+         strawVertices.push(...p);strawColours.push(strawTones[i%4].r,strawTones[i%4].g,strawTones[i%4].b);
+       }
+     }
+   }
+   const strawGeometry=new THREE.BufferGeometry();
+   strawGeometry.setAttribute('position',new THREE.Float32BufferAttribute(strawVertices,3));
+   strawGeometry.setAttribute('color',new THREE.Float32BufferAttribute(strawColours,3));strawGeometry.computeVertexNormals();
+   const straw=new THREE.Mesh(strawGeometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}));
+   straw.name='Rear veranda loose straw over boards';g.add(straw);
+   const weave=paintedMap(256,(ctx,n)=>{
+     ctx.fillStyle='#b1a58c';ctx.fillRect(0,0,n,n);
+     for(let i=-4;i<30;i++)for(const direction of [-1,1]){
+       ctx.strokeStyle=(i+direction)%3===0?'#c6b999':'#887a5e';ctx.lineWidth=5;
+       ctx.beginPath();ctx.moveTo(i*13,0);ctx.lineTo(i*13+direction*51,n);ctx.stroke();
+     }
+     for(let row=0;row<16;row++)for(let column=-1;column<16;column++){
+       const x=column*17+(row%2)*8,y=row*17;
+       ctx.clearRect(x+4+(row+column)%3,y+5,6+(column%3),5+(row%3));
+     }
+     for(let x=0;x<n;x+=7)ctx.clearRect(x,0,4,3+x*7%11);
+   },1);
+   const matGeometry=new THREE.PlaneGeometry(1.32,.65,18,10);matGeometry.rotateX(-Math.PI/2);
+   const matPoints=matGeometry.attributes.position;
+   for(let i=0;i<matPoints.count;i++){
+     const x=matPoints.getX(i),z=matPoints.getZ(i),looseEdge=Math.max(0,-x-.19)/.47;
+     matPoints.setXYZ(i,x,.06*x-.31*looseEdge**2-.16*(.325-z)**2+.021*Math.sin(x*13+z*9),z+.035*Math.sin(x*36));
+   }
+   matGeometry.computeVertexNormals();
+   const wovenMat=new THREE.Mesh(matGeometry,new THREE.MeshStandardMaterial({map:weave,alphaTest:.32,roughness:1,side:THREE.DoubleSide}));
+   wovenMat.name='Rear veranda broken woven mat';wovenMat.position.set(4.36,boardTop+.70,15.04);g.add(wovenMat);
    K.blocker(stackMid,14.89,stackWidth,.71,bottom,boardTop+.80);
    const hoseCurve=new THREE.CatmullRomCurve3([
      [5.82,boardTop+.045,15.04],[5.72,boardTop+.04,14.57],[5.63,1.43,14.454],
@@ -931,11 +1075,13 @@ export function buildHouse(K) {
   const shrineFloor=1.08, screenZ=6.92;
   const shrineBlue=mat('blue').clone();shrineBlue.color.setRGB(.64,.77,.81);shrineBlue.roughness=.98;
   const paintCanvas=document.createElement('canvas');paintCanvas.width=paintCanvas.height=512;
-  const paint=paintCanvas.getContext('2d');paint.fillStyle='#36545e';paint.fillRect(0,0,512,512);
+  const paint=paintCanvas.getContext('2d');paint.fillStyle='#36474d';paint.fillRect(0,0,512,512);
+  let gateWearSeed=335;
+  const gateWear=()=>{gateWearSeed=(Math.imul(gateWearSeed,1664525)+1013904223)>>>0;return gateWearSeed/4294967296;};
   for(let i=0;i<1500;i++){
-    const x=(i*179)%512,y=(i*311)%512;
-    paint.fillStyle=['#716f5860','#182e3840','#82928535','#283c4140'][i%4];
-    paint.fillRect(x,y,1+i%4,2+i%19);
+    const x=gateWear()*512,y=gateWear()*512;
+    paint.fillStyle=['#716f5840','#182e3830','#82928524','#283c4130'][i%4];
+    paint.fillRect(x,y,1+gateWear()*2,2+gateWear()*20);
   }
   const gateMap=new THREE.CanvasTexture(paintCanvas);gateMap.colorSpace=THREE.SRGBColorSpace;gateMap.wrapS=gateMap.wrapT=THREE.RepeatWrapping;
   const gatePaint=new THREE.MeshStandardMaterial({map:gateMap,bumpMap:gateMap,bumpScale:.009,roughness:1});
@@ -1083,7 +1229,10 @@ export function buildHouse(K) {
   }
   // Pale floral/triangle decoration on the red shrine bands (14.44.14).
   const borderCanvas=document.createElement('canvas');borderCanvas.width=512;borderCanvas.height=64;
-  const border=borderCanvas.getContext('2d');border.fillStyle='#7b4d4c';border.fillRect(0,0,512,64);border.strokeStyle='#c4ad9c';border.fillStyle='#c4ad9c';border.lineWidth=3;
+  const border=borderCanvas.getContext('2d');border.fillStyle='#764840';border.fillRect(0,0,512,64);
+  // In the 4:26–4:34 sweep the old design is legible close up and fades
+  // into the oxide farther down the wall.
+  border.strokeStyle='#92685b';border.fillStyle='#92685b';border.lineWidth=2;
   for(let x=0;x<512;x+=64){border.beginPath();border.moveTo(x,56);border.lineTo(x+32,8);border.lineTo(x+64,56);border.stroke();for(let k=0;k<6;k++){const a=k*Math.PI/3;border.beginPath();border.ellipse(x+32+Math.cos(a)*9,35+Math.sin(a)*9,7,3,a,0,Math.PI*2);border.fill();}}
   const borderMap=new THREE.CanvasTexture(borderCanvas);borderMap.colorSpace=THREE.SRGBColorSpace;borderMap.wrapS=THREE.RepeatWrapping;borderMap.repeat.x=2;
   const bandMat=new THREE.MeshStandardMaterial({map:borderMap,roughness:1});
@@ -1159,7 +1308,16 @@ export function buildHouse(K) {
   // 14.44.09/14, 14.44.19, 14.44.48, 14.30.57: rough freestanding stone uprights and a
   // rounded pole follow the God room's east side, along the planted strip toward the east veranda.
   const roughSupport=new THREE.MeshStandardMaterial({map:graniteMap,color:'#a39c9f',roughness:1,flatShading:true}); // 14.44.09 / 14.30.57: pale lichened granite, split not sawn
-  const poleGrey=K.M.plaster.clone();poleGrey.color.set('#aaa2a8');poleGrey.roughness=1;
+  // At 4:27 the camera passes beneath this member. It has a dark, mottled
+  // surface with small pale patches; the separate pipe down on the ledge is light.
+  const poleGrey=new THREE.MeshStandardMaterial({roughness:.92,map:paintedMap(256,(c,n)=>{
+    c.fillStyle='#41423a';c.fillRect(0,0,n,n);
+    let seed=427;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+    for(let i=0;i<1700;i++){
+      c.fillStyle=i%5===0?'#afad939c':i%3===0?'#686c59a8':'#282c239c';
+      c.fillRect(rand()*n,rand()*n,.5+rand()*2,1+rand()**3*9);
+    }
+  },2)});
   for(const [j,z] of [[0,7.35],[1,9.9],[2,12.4]]){ // 14.44.14 / 14.44.09: the supports stand 2.5 m apart, the last beside the camera at the rear
     const geo=new THREE.BoxGeometry(.24,2.44,.25,2,14,2),p=geo.attributes.position,gn=geo.attributes.normal,guv=geo.attributes.uv;
     const jit=(x,y,zz,k)=>{const v=Math.sin(x*127.1+y*311.7+zz*74.7+j*19.3+k*5.1)*43758.5453;return v-Math.floor(v)-.5;};
@@ -1180,7 +1338,7 @@ export function buildHouse(K) {
   for(const z of [6.03,8.12,10.98]){
     const joint=K.cylinder(g,'Courtyard ground pipe coupling',2.45,1.04,z,.043,.043,.09,courtPipe,8);joint.rotation.x=Math.PI/2;
   }
-  const poleStain=new THREE.MeshStandardMaterial({color:'#696c4c',roughness:1});
+  const poleStain=new THREE.MeshStandardMaterial({color:'#474b3c',roughness:1});
   for(const z of [7.46,9.2,11.0,12.9]){
     const collar=K.cylinder(g,'Round courtyard pole weathered band',2.96,2.51,z,.087,.087,.055,poleStain,12);collar.rotation.x=Math.PI/2;
   }
@@ -1229,7 +1387,7 @@ export function buildHouse(K) {
   const atZ=(u,v,z)=>{pv.set(u/1000-1,1-v/750,.5).unproject(altarCam);const o=altarCam.position,d=pv.clone().sub(o).normalize();return o.clone().addScaledVector(d,(z-o.z)/d.z);};
   const altarY0=1.434,rise=.361,run=.16,ledgeRun=.26,altarBack=9.88,altarFront=altarBack-ledgeRun-4*run;
   const treadWood=mat('wood').clone();treadWood.color.set('#d8d3c8'); // 14.35.26: the shelf treads are painted off-white like the risers
-  const tierWhite=shrineWhite.clone();tierWhite.color.set('#d9dad4');
+  const tierWhite=shrineWhite.clone();tierWhite.color.set('#bfb9ad');
   // The niche is only about 1.85 m wide between the two carved pillars.
   const altarX0=-.83,altarX1=1.02,altarCX=(altarX0+altarX1)/2,altarW=altarX1-altarX0;
   b('Altar low white ledge',altarCX,(shrineFloor+altarY0)/2,(altarFront+altarBack)/2,altarW,altarY0-shrineFloor,altarBack-altarFront,tierWhite,true);
@@ -1254,23 +1412,30 @@ export function buildHouse(K) {
   const murtiProfile=[[0,0],[.5,0],[.5,.06],[.3,.08],[.24,.12],[.3,.4],[.17,.48],[.24,.58],[.22,.68],[.09,.72],[.15,.76],[.16,.83],[.1,.88],[.09,.92],[.02,1.02],[0,1.03]];
   const murti=(k,u0,u1,v0,v1,m=bronze,f=.5,lift=0)=>{const s=spot(k,u0,u1,v0,v1,f);s.y+=lift;lathe('Altar bronze murti',murtiProfile,m,s,s.w*.8,s.h,16);
     for(const side of [-1,1])K.beam(g,'Altar murti arm',[s.x+side*s.w*.16,s.y+s.h*.66,s.z],[s.x+side*s.w*.3,s.y+s.h*.46,s.z-.01],Math.max(.008,s.w*.07),m);return s;};
-  const plateBrass=brass.clone();plateBrass.color.set('#a38b5e');plateBrass.metalness=.53;plateBrass.roughness=.36;
+  const plateBrass=brass.clone();plateBrass.color.set('#ae9c77');plateBrass.metalness=.58;plateBrass.roughness=.42;
+  const agedTrayBrass=plateBrass.clone();agedTrayBrass.vertexColors=true;
   // Repaired family VCD 0:03–0:10 shows concave trays with broad rolled rims.
   // Keep the plate positions from the closer colour reference.
   const standingPlate=(name,k,u0,u1,v0,v1,lobes=0,f=.8)=>{const s=spot(k,u0,u1,v0,v1,f),r=s.w/2;
-    const profile=[[0,.124],[.62,.124],[.72,.110],[.82,.062],[.87,.018],[.92,0],[.97,.006],[1,.022],[1,.046],[.97,.063],[.90,.055],[.82,.090],[.72,.137],[.62,.151],[0,.151]];
+    const profile=[[0,.124],[.12,.124],[.24,.124],[.36,.124],[.48,.124],[.62,.124],[.72,.110],[.82,.062],[.87,.018],[.92,0],[.97,.006],[1,.022],[1,.046],[.97,.063],[.90,.055],[.82,.090],[.72,.137],[.62,.151],[.48,.151],[.36,.151],[.24,.151],[.12,.151],[0,.151]];
     const geo=new THREE.LatheGeometry(profile.map(([radius,depth])=>new THREE.Vector2(radius*r,depth*r)),lobes?lobes*8:64);
-    if(lobes){
-      const pos=geo.attributes.position;
-      for(let i=0;i<pos.count;i++){
-        const x=pos.getX(i),z=pos.getZ(i),radius=Math.hypot(x,z)/r;
-        const shrink=1-.043*Math.max(0,(radius-.83)/.17)*(.5-.5*Math.cos(lobes*Math.atan2(x,z)));
+    const pos=geo.attributes.position,patina=[];
+    for(let i=0;i<pos.count;i++){
+      const x=pos.getX(i),z=pos.getZ(i),radius=Math.hypot(x,z)/r,angle=Math.atan2(x,z);
+      const rim=THREE.MathUtils.smoothstep(radius,.78,.96);
+      // The worn dish is patchy inside, while the rolled rim catches the light.
+      const haze=.07*Math.sin(18*x/r+8*z/r)+.09*Math.sin(7*x/r-15*z/r)*Math.cos(12*z/r);
+      const tone=THREE.MathUtils.clamp(.71+haze+.17*rim,.48,.98);
+      patina.push(tone,tone,tone*.94);
+      if(lobes){
+        const shrink=1-.043*Math.max(0,(radius-.83)/.17)*(.5-.5*Math.cos(lobes*angle));
         pos.setX(i,x*shrink);pos.setZ(i,z*shrink);
       }
-      geo.computeVertexNormals();
     }
+    if(lobes)geo.computeVertexNormals();
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(patina,3));
     geo.rotateX(Math.PI/2);
-    const plate=new THREE.Mesh(geo,plateBrass);plate.name=name;plate.position.set(s.x,s.y+r*.97,s.z-r*.24);plate.rotation.x=.14;
+    const plate=new THREE.Mesh(geo,agedTrayBrass);plate.name=name;plate.position.set(s.x,s.y+r*.97,s.z-r*.24);plate.rotation.x=.14;
     plate.castShadow=plate.receiveShadow=true;g.add(plate);
     return plate;
   };
@@ -1296,7 +1461,7 @@ export function buildHouse(K) {
     const halo=standingPlate('Altar Krishna brass halo',1,880,1245,600,990,0,.9);
     halo.position.z+=.025;
     const s=spot(1,960,1170,640,1000,.24);s.y+=ph;
-    const figureBrass=plateBrass.clone();figureBrass.color.set('#858076');figureBrass.roughness=.43;
+    const figureBrass=plateBrass.clone();figureBrass.color.set('#736e64');figureBrass.roughness=.53;
     const torsoProfile=[[0,.35],[.17,.35],[.25,.40],[.24,.46],[.17,.50],[.23,.60],[.27,.66],[.17,.69],[.09,.70],[.085,.74],[0,.74]];
     const torso=lathe('Altar Krishna draped torso',torsoProfile,figureBrass,s,s.w,s.h,24);
     torso.scale.z*=.70;
@@ -1321,7 +1486,10 @@ export function buildHouse(K) {
     limb('crossed thigh',[-.16,.41,-.05],[-.22,.23,-.14],.13);
     limb('crossed calf',[-.22,.23,-.14],[.085,.065,-.22],.085);
     limb('feet',[-.075,.057,-.29],[.23,.052,-.23],.10);
-    K.beam(g,'Altar Krishna flute',point([.61,.58,-.36]).toArray(),point([-.48,.74,-.36]).toArray(),.012,brass);}
+    const fluteStart=point([.61,.58,-.36]),fluteEnd=point([-.48,.74,-.36]);
+    const fluteAxis=fluteEnd.clone().sub(fluteStart),fluteCenter=fluteStart.addScaledVector(fluteAxis,.5);
+    const flute=K.cylinder(g,'Altar Krishna flute',fluteCenter.x,fluteCenter.y,fluteCenter.z,.005,.005,fluteAxis.length(),brass,12);
+    flute.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),fluteAxis.normalize());}
   standingPlate('Altar large scalloped brass plate',2,1010,1360,350,760,12);
   standingPlate('Altar upper left brass plate',3,870,1090,190,420,16);
   standingPlate('Altar upper right brass plate',3,1580,1810,160,420,16);
@@ -1419,8 +1587,9 @@ export function buildHouse(K) {
   const bulb=atZ(850,160,8.95);
   lamp.position.copy(bulb);lamp.name='Shrine warm bulb';g.add(lamp);
   K.beam(g,'Shrine bulb cord',[bulb.x,bulb.y,bulb.z],[bulb.x,3.57,bulb.z],.018,'black');
-  // Keep the point source at the visible bulb when the altar is deepened.
-  const shrineLight=new THREE.PointLight(0xffdcab,3.6,4,2);shrineLight.position.set(0,-.035,-.025);lamp.add(shrineLight);
+  // Repaired family VCD 0:26: the bulb is bright but the warm light on the tiers
+  // falls off quickly. Keep the point source at the bulb as the altar deepens.
+  const shrineLight=new THREE.PointLight(0xffd4a5,.90,2.8,2);shrineLight.position.set(0,-.035,-.025);lamp.add(shrineLight);
   const shrineRoof=K.hipRoof(g,'Small shrine tiled roof',0,8.0,4.9,4.95,3.64,1.0);
   // IMG_20130720_182845: the entrance end is an open gable, with
   // exposed tile backs above a heavy tie beam and a faded painted plaster band.
@@ -1494,11 +1663,13 @@ export function buildHouse(K) {
   const stainedPanel=new THREE.Mesh(returnGeom,new THREE.MeshStandardMaterial({map:stainMap,roughness:1,side:THREE.DoubleSide}));stainedPanel.name='Entrance return streaked plaster gable';stainedPanel.position.z=6.006;entryRoof.add(stainedPanel);
   const fittingPaint=new THREE.MeshStandardMaterial({color:'#b6b2a0',roughness:.87});
   const tubeGlass=new THREE.MeshStandardMaterial({color:'#dbded2',roughness:.5});
-  K.box(entryRoof,'Entrance fluorescent metal channel',0,3.23,6.22,1.20,.065,.095,fittingPaint);
-  const tube=K.cylinder(entryRoof,'Entrance fluorescent glass tube',0,3.17,6.265,.020,.020,1.14,tubeGlass,20);tube.rotation.z=Math.PI/2;
-  for(const x of [-.58,.58])K.box(entryRoof,'Entrance fluorescent end socket',x,3.195,6.265,.038,.098,.055,fittingPaint);
-  K.box(entryRoof,'Entrance fluorescent old ballast',-.13,3.25,6.265,.17,.048,.055,shrineTimber);
-  for(const x of [-.20,.45])K.beam(entryRoof,'Entrance fluorescent hanging wire',[x,3.45,5.98],[x,3.27,6.22],.005,'black');
+  // Repaired family VCD 3:35: the tube hangs in front of the tie beam, above
+  // the gate grille. Hanging it behind and lower blocks the upper X panels.
+  K.box(entryRoof,'Entrance fluorescent metal channel',0,3.46,5.493,1.20,.065,.095,fittingPaint);
+  const tube=K.cylinder(entryRoof,'Entrance fluorescent glass tube',0,3.40,5.522,.020,.020,1.14,tubeGlass,20);tube.rotation.z=Math.PI/2;
+  for(const x of [-.58,.58])K.box(entryRoof,'Entrance fluorescent end socket',x,3.425,5.522,.038,.098,.055,fittingPaint);
+  K.box(entryRoof,'Entrance fluorescent old ballast',-.13,3.48,5.522,.17,.048,.055,shrineTimber);
+  for(const x of [-.20,.45])K.beam(entryRoof,'Entrance fluorescent hanging wire',[x,3.54,5.565],[x,3.493,5.493],.005,'black');
   // Tulsi pedestal is left of the projecting shrine, as in the plan.
   const tulsiStone=new THREE.MeshStandardMaterial({color:'#5b5347',roughness:.98,bumpMap:mat('stone').map,bumpScale:.018});
   // 14.52.16 / 14.48.31 / courtyard.jpg: a small pedestal (about 0.5 m base, 0.7 m tall) a metre from the shrine plinth.
@@ -1534,19 +1705,19 @@ export function buildHouse(K) {
   weedGeometry.setAttribute('position',new THREE.Float32BufferAttribute(weedVertices,3));weedGeometry.computeVertexNormals();
   const weedMaterial=mat('leaf').clone();weedMaterial.side=THREE.DoubleSide;
   const weedMesh=new THREE.InstancedMesh(weedGeometry,weedMaterial,weeds.length);
-  weeds.forEach((p,i)=>{helper.position.set(p.x,.075+(i%5)*.016,p.z);helper.rotation.set(0,p.a,.1);helper.scale.set(.033+(i%4)*.012,.018,.055);helper.updateMatrix();weedMesh.setMatrixAt(i,helper.matrix);});weedMesh.name='Irregular courtyard ground cover';g.add(weedMesh);
+  weeds.forEach((p,i)=>{const cover=westCourtGrowth(p.x,p.z);helper.position.set(p.x,.035+(.040+(i%5)*.016)*cover,p.z);helper.rotation.set(0,p.a,.1);helper.scale.set(.033+(i%4)*.012,.018,.055).multiplyScalar(cover);helper.updateMatrix();weedMesh.setMatrixAt(i,helper.matrix);});weedMesh.name='Irregular courtyard ground cover';g.add(weedMesh);
   // 14.30.57 / 14.31.01: knee-low stems rise above the small ground
   // leaves in the west court. Keep the established crossing paths open.
   const uprightWeeds=weeds.filter((p,i)=>i%3===0&&p.x>-5.75&&p.x<-4.4&&p.z>8.6&&Math.abs(p.z-10.8)>.72);
   const weedStems=new THREE.InstancedMesh(new THREE.CylinderGeometry(.007,.012,1,5),weedMaterial,uprightWeeds.length);
   const uprightLeaves=new THREE.InstancedMesh(weedGeometry,weedMaterial,uprightWeeds.length*6);
   uprightWeeds.forEach((p,i)=>{
-    const height=.24+(i%7)*.045;
+    const cover=westCourtGrowth(p.x,p.z),height=(.24+(i%7)*.045)*cover;
     helper.position.set(p.x,.035+height/2,p.z);helper.rotation.set(0,p.a,0);helper.scale.set(1,height,1);helper.updateMatrix();weedStems.setMatrixAt(i,helper.matrix);
     for(let tier=0;tier<3;tier++)for(let side=0;side<2;side++){
-      const angle=p.a+tier*.65+side*Math.PI,length=.08-tier*.013;
+      const angle=p.a+tier*.65+side*Math.PI,length=(.08-tier*.013)*cover;
       helper.position.set(p.x+Math.sin(angle)*length*.72,.035+height*(.38+tier*.24),p.z+Math.cos(angle)*length*.72);
-      helper.rotation.set(-.32,angle,.12);helper.scale.set(.038-tier*.005,.020,length);helper.updateMatrix();uprightLeaves.setMatrixAt(i*6+tier*2+side,helper.matrix);
+      helper.rotation.set(-.32,angle,.12);helper.scale.set((.038-tier*.005)*cover,.020*cover,length);helper.updateMatrix();uprightLeaves.setMatrixAt(i*6+tier*2+side,helper.matrix);
     }
   });
   weedStems.name='West courtyard upright weed stems';uprightLeaves.name='West courtyard paired weed leaves';g.add(weedStems,uprightLeaves);
@@ -1575,7 +1746,7 @@ export function buildHouse(K) {
    const spots=weeds.filter((p,i)=>i%3===1&&(p.x<-3||(i*13)%7<4)),tufts=new THREE.InstancedMesh(tuftGeometry,tuftMaterial,spots.length),tint=new THREE.Color();
    const greens=['#55803a','#6f9644','#86a850','#4b7434','#7a9a4a'];
    spots.forEach((p,i)=>{const tall=(p.x<-3?.34:.2)+((i*7)%11)/11*(p.x<-3?.42:.24);
-     helper.position.set(p.x,.04,p.z);helper.rotation.set(0,p.a*1.7,0);helper.scale.set(.8+(i%4)*.15,tall,.8+(i%3)*.2);helper.updateMatrix();tufts.setMatrixAt(i,helper.matrix);
+     helper.position.set(p.x,.04,p.z);helper.rotation.set(0,p.a*1.7,0);helper.scale.set(.8+(i%4)*.15,tall,.8+(i%3)*.2).multiplyScalar(westCourtGrowth(p.x,p.z));helper.updateMatrix();tufts.setMatrixAt(i,helper.matrix);
      tufts.setColorAt(i,tint.set(greens[i%greens.length]));});
    tufts.name='Courtyard overgrown grass tufts';tufts.receiveShadow=true;g.add(tufts);}
 
@@ -1633,6 +1804,31 @@ export function buildHouse(K) {
       const y=F+(i+.5)*(U-F)/24;
       K.blocker(x,z,.14,(courtStairBack-courtStairFront)/24,y-.17,y+.78);
     }
+  }
+  // 4:20–4:25: loose sticks and a faded pink cloth below the lower flight.
+  // Its near-level top edge crosses the incline of the masonry behind it.
+  {const x=courtStairX+.70,z0=10.03,span=1.16;
+   for(let i=0;i<17;i++){
+     const z=z0-.06+i*.083,wave=Math.sin(i*2.31);
+     K.beam(g,'Brush beside the courtyard stair',[x+.45+.09*wave,.045,z+.23],
+       [x+.05+.035*Math.cos(i),.90+.11*wave,z-.17-.15*Math.sin(i*.84)],.011+(i%3)*.003,verandaTimber);
+   }
+   const textile=new THREE.PlaneGeometry(1,1,24,18),p=textile.attributes.position;
+   for(let i=0;i<p.count;i++){
+     const u=p.getX(i)+.5,v=p.getY(i)+.5;
+     p.setXYZ(i,x+.064+.38*(1-v)+.028*Math.sin(u*28+2*v),
+       .18+v*(.93+.07*u)+.026*Math.sin(9*u)*(1-v),z0+u*span+.045*(1-v));
+   }
+   textile.computeVertexNormals();
+   const print=paintedMap(256,(c,s)=>{
+     c.fillStyle='#a54d63';c.fillRect(0,0,s,s);
+     for(let y=10;y<s;y+=26)for(let x=8;x<s;x+=28){
+       const a=x+((y-10)/26%2)*11;
+       for(let k=0;k<4;k++){const t=k*Math.PI/2;c.fillStyle='#be7482';c.beginPath();c.ellipse(a+3*Math.cos(t),y+3*Math.sin(t),3.5,1.6,t,0,7);c.fill();}
+     }
+   },1);
+   const cloth=new THREE.Mesh(textile,new THREE.MeshStandardMaterial({map:print,side:THREE.DoubleSide,roughness:1}));
+   cloth.name='Rose cloth at the courtyard stair foot';cloth.castShadow=cloth.receiveShadow=true;g.add(cloth);
   }
   // The white wall below the flight encloses the room beside the planted strip.
   const underStair=new THREE.Shape();underStair.moveTo(courtStairFront,F);
@@ -1979,7 +2175,7 @@ export function buildHouse(K) {
   const beamFrieze=new THREE.Mesh(new THREE.ExtrudeGeometry(clockBracket,{depth:.10,bevelEnabled:false}),wallBeamTimber);
   beamFrieze.name='Clock-side veranda scalloped timber bracket';beamFrieze.rotation.y=-Math.PI/2;
   beamFrieze.position.set(11.68,0,7.45);beamFrieze.castShadow=beamFrieze.receiveShadow=true;eastPassageRoof.add(beamFrieze);
-  for(const [a,e] of [[5.7,9.86],[11.04,17.74]])b('Clock-side veranda turquoise wall finish',11.735,1.97,(a+e)/2,.016,3.02,e-a,verandaAqua);
+  for(const [a,e] of [[5.7,9.94],[10.96,17.74]])b('Clock-side veranda turquoise wall finish',11.735,1.97,(a+e)/2,.016,3.02,e-a,clockWash);
   // The red oxide dado follows the walking floor and stops at the known room doorway.
   for(const [a,e] of [[5.72,9.86],[11.04,17.74]])
     b('Clock-side veranda red oxide wall base',11.722,F+.124,(a+e)/2,.022,.248,e-a,verandaRed);
@@ -2139,19 +2335,38 @@ export function buildHouse(K) {
   // 14.31.43: arched timber case, ivory numbered dial and floral lower glass.
   // Narasimha's family VCD, about 3:48–4:00: a long seat against the wall,
   // a low open rail across its end below the clock, and a striped cloth above.
-  {const seatX=11.28,seatZ=7.45,length=2.02,width=.65,seatY=F+.45;
+  {const seatX=11.28,length=2.02,width=.65,seatY=F+.45;
    const wood=new THREE.MeshStandardMaterial({color:'#604135',roughness:.83});
-   b('Clock-side wooden bench seat',seatX,seatY,seatZ,width,.065,length,wood);
-   for(const end of [-1,1]){
-     const z=seatZ+end*(length/2-.035);
-     for(const side of [-1,1]){
-       const x=seatX+side*(width/2-.035);
-       b('Clock-side bench leg and end upright',x,F+.34,z,.045,.68,.045,wood);
+   // The 4:37–4:46 pan passes a covered bench, then the door, then the
+   // clock-side bench. The feet of both stand on the passage floor.
+   for(const seatZ of [7.71,12.63]){
+     b('Clock-side wooden bench seat',seatX,seatY,seatZ,width,.065,length,wood);
+     for(const end of [-1,1]){
+       const z=seatZ+end*(length/2-.035);
+       for(const side of [-1,1]){
+         const x=seatX+side*(width/2-.035);
+         b('Clock-side bench leg and end upright',x,F+.34,z,.045,.68,.045,wood);
+       }
+       for(const height of [.19,.59,.68])
+         b('Clock-side bench end rail',seatX,F+height,z,width-.07,.035,.035,wood);
      }
-     for(const height of [.19,.59,.68])
-       b('Clock-side bench end rail',seatX,F+height,z,width-.07,.035,.035,wood);
+     K.blocker(seatX,seatZ,width,length,F,F+.68);
    }
-   K.blocker(seatX,seatZ,width,length,F,F+.68);
+   // The blue-grey cover conceals what is on the rear bench. Its hem rests
+   // on the seat and its far edge lies against the wall.
+   const cover=new THREE.PlaneGeometry(1,1,36,24),cp=cover.attributes.position;
+   for(let i=0;i<cp.count;i++){
+     const u=cp.getX(i)+.5,v=cp.getY(i)+.5;
+     const ends=THREE.MathUtils.smoothstep(u,0,.13)*THREE.MathUtils.smoothstep(1-u,0,.19);
+     const height=v<.77?THREE.MathUtils.smoothstep(v,0,.77):1-.20*(v-.77)/.23;
+     const crease=Math.sin(19*u+v*3)+.47*Math.sin(38*u-3*v);
+     cp.setXYZ(i,10.997+.60*v+.029*crease*Math.sin(v*2.8),
+       seatY+.035+height*(.77+.063*Math.sin(7*u)-.12*u)*ends,
+       11.78+1.68*u+.032*Math.sin(v*3+u*6));
+   }
+   cover.computeVertexNormals();
+   const coverMesh=new THREE.Mesh(cover,new THREE.MeshStandardMaterial({color:'#637a7d',roughness:1,side:THREE.DoubleSide}));
+   coverMesh.name='Grey-blue cover on the rear clock-side bench';coverMesh.castShadow=coverMesh.receiveShadow=true;g.add(coverMesh);
    const clothMap=paintedMap(128,(c,n)=>{
      c.fillStyle='#b4aab3';c.fillRect(0,0,n,n);
      for(let i=0;i<n;i+=23){c.fillStyle='#655c70';c.fillRect(i,0,5,n);c.fillRect(i+8,0,2,n);}
@@ -2285,6 +2500,17 @@ export function buildHouse(K) {
     b('Shrine west plinth roll',-2.37,.73,9.475,.42,.10,5.15,'plaster');
     for(const [x1,y,h,m] of [[-2.72,.575,.21,lat],[-2.78,.365,.21,lat],[-2.84,.148,.225,latLow]])b('Shrine west plinth laterite course',(x1-2.16)/2,y,9.475,-2.16-x1,h,5.15,m);
     K.blocker(-2.50,9.475,.68,5.15,.035,1.02);
+    // 6:46–6:52: a pale hose follows the ground beside the existing corrugated sheet.
+    // Two weathered rectangular pieces sit against the wall on the upper ledge.
+    const wornSlab=greyCement.clone();wornSlab.color.set('#c0b3a4');
+    const slab=b('West shrine ledge leaning worn slab',-2.280,1.237,7.42,.054,.43,.54,wornSlab);
+    slab.rotation.z=-.40;
+    const offcut=b('West shrine ledge dark upright offcut',-2.235,1.176,8.31,.040,.30,.28,'black');
+    offcut.rotation.z=-.35;
+    const hosePoints=[[-3.38,.059,7.34],[-3.30,.059,7.82],[-3.14,.059,8.28],[-3.04,.059,8.82],[-3.06,.059,9.39],[-3.02,.059,9.85],[-2.91,.23,10.23],[-2.81,.47,10.44],[-2.71,.68,10.66],[-2.66,.9,10.81],[-2.64,1.068,10.93],[-2.54,1.064,11.03],[-2.37,1.05,11.17]];
+    const hoseCurve=new THREE.CatmullRomCurve3(hosePoints.map(p=>new THREE.Vector3(...p)));
+    const hose=new THREE.Mesh(new THREE.TubeGeometry(hoseCurve,44,.022,8,false),new THREE.MeshStandardMaterial({color:'#958464',roughness:.89}));
+    hose.name='West shrine plinth worn hose';g.add(hose);
     // Rear face (14.48.07 / 14.48.11): the same base, a little lower, with three white mouldings.
     b('Shrine rear plinth ledge',0,.89,12.25,5.22,.12,.41,'plaster');b('Shrine rear plinth ledge weathered top',0,.954,12.25,5.22,.008,.41,skin);
     for(const [z1,y] of [[12.37,.76],[12.29,.62],[12.21,.48]])b('Shrine rear plinth white moulding',0,y,(12.04+z1)/2,5.10,.14,z1-12.04,'plaster');

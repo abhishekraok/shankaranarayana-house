@@ -15,6 +15,14 @@ Use the repaired MP4 alongside the original for reliable seeking. Times are appr
 - **4:40–4:53, clock-side veranda.** A raised ledge and square, framed opening terminate the walkway. The round eave timber rests on the stone supports.
 - **5:44–5:47, peach-column hall.** The saved 175312 view locates the filmed five-panel door on the west wall. The 14.32.39 photo sequence shows the warm plaster and high vent. The footage around 6:32 does not establish where the adjoining doorway leads.
 
+Retracing the camera pans in playback order exposed several details missed from the stills:
+
+- **0:08–0:26 and 3:35.** Check the brass and limewash at normal indoor exposure. The fluorescent tube hangs in front of the tie beam above the X gate.
+- **3:49–4:36.** Washing hangs over the blue rail before the plank stack comes into view. The pan continues past the staggered boards, loose weave and sacks to a rose cloth at the foot of the stair, then around the faded red bands of the God room.
+- **4:37–4:54.** The camera passes a covered bench, the dark timber-lined doorway and a second bench beneath the clock. The end window has a sagging drape in front of its bars. The raised ledge, threshold and both benches can be walked past in the model.
+- **4:59–5:47.** From the Naga sitting platform the timber-lined grille, meter board and paneled door are visible in successive turns. Camera positions are approximate. The edit and zooms do not establish a continuous walking path into the room seen after 5:49.
+- **6:46–6:52.** The return pan along the west side of the God room shows bare earth, a hose beside the plinth, and two pieces resting on the ledge. The gate and blue side grille share the final view before the film cuts back to the water.
+
 Furniture sizes and finishes are estimates. The model uses geometry and procedural materials for these details.
 
 ## 2026-10-11: bathing arcade open bays and room face
