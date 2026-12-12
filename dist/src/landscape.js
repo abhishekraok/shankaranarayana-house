@@ -1027,6 +1027,14 @@ export function buildLandscape(K, {mobile=false}={}) {
   const westLimit=z=>bankEnd+shift*THREE.MathUtils.clamp((bend-z)/(bend-yard),0,1);
   const lift=(x,z)=>FAR_TOP*THREE.MathUtils.clamp(1-Math.max(0,westLimit(z)-x,x-50.2)/bankWidth,0,1);
   const grade=(x,z)=>FAR_TOP*Math.max(0,1+(x-bankEnd)/bankWidth-Math.max(0,(z-farZ(bankEdge))/bankReturn));
+  // The close path follows the coping (15.22.00). A fainter bend past
+  // the flowers at 15.23.08 is inferred between the recorded positions.
+  const bankTrace=x=>.88+.115*Math.sin(.74*x)+.09*Math.sin(x*1.56+.81)+.077*Math.sin(x*.36);
+  const bankBypass=x=>bankTrace(x)+(2.78-.059*(x-17))*smooth(x,10.9,16.75)*(1-smooth(x,26.3,32.8));
+  function onBankPath(x,z,r){
+    const d=farZ(bankEdge)-z;
+    return Math.min(Math.abs(d-bankTrace(x)),Math.abs(d-bankBypass(x)))<r;
+  }
   const palmBlocks=[];
   const bark=K.weatheredMap(152335,(u,v,n,g)=>{
     const fibre=n(67,7)+.54*n(138,21)+.38*n(255,61);
@@ -1040,7 +1048,7 @@ export function buildLandscape(K, {mobile=false}={}) {
     return [c+7-13*lichen,c+2,c-1-10*lichen];
   },256,768);
   const trunks=new Map();
-  function palmStem(name,x,y,z,radius,height,leanX,leanZ,areca) {
+  function palmStem(name,x,y,z,radius,height,leanX,leanZ,areca,leanStart=0) {
     // Taper and flare around a shared curved centreline. The rings are
     // part of the bark rather than separate tubes with exposed end caps.
     if(!trunks.has(name))trunks.set(name,{positions:[],normals:[],uvs:[],colors:[],index:[]});
@@ -1050,14 +1058,15 @@ export function buildLandscape(K, {mobile=false}={}) {
     const n=new THREE.Vector3();
     for(let j=0;j<=rows+2;j++){
       const t=j<2?(j===0?-.085:.21)/height:THREE.MathUtils.lerp(.64/height,1,(j-2)/rows);
+      const offset=t*(leanStart+(1-leanStart)*t),slope=leanStart+2*(1-leanStart)*t;
       const r=radius*(1-.48*t)*(j===0?1.39:j===1?1.16:1+.029*Math.sin(j*4.5+base));
       const c=(.84+seed*.30)*(j===0?.55:j===1?.77:1);
       for(let i=0;i<=sides;i++){
         const a=base+i*Math.PI*2/sides,dx=Math.cos(a),dz=Math.sin(a);
         const wide=r*(1+.029*Math.cos(a*3+j*.48)+.018*Math.sin(a*5+3*t));
         const v=positions.length/3;
-        positions.push(x+leanX*t*t+wide*dx,y+height*t,z+leanZ*t*t+wide*dz);
-        n.set(dx,(.48*radius-2*t*(leanX*dx+leanZ*dz))/height+(j===0?.18:0),dz).normalize();
+        positions.push(x+leanX*offset+wide*dx,y+height*t,z+leanZ*offset+wide*dz);
+        n.set(dx,(.48*radius-slope*(leanX*dx+leanZ*dz))/height+(j===0?.18:0),dz).normalize();
         normals.push(n.x,n.y,n.z);
         colors.push(c*(areca?.90:1),c*(areca?1.04:1),c);
         uvs.push(i/sides,seed+height*t/(areca?5.4:2.85));
@@ -1097,7 +1106,7 @@ export function buildLandscape(K, {mobile=false}={}) {
     const bankZ=z<refitLine?z+refitShift:z,rootZ=farZ(bankZ,x);
     const ground=bankZ<bankEdge?lift(x,bankZ):x<bankEnd?grade(x,rootZ):0;
     const rootY=ground+(reference?.rootY??0);
-    palmStem(areca?'areca trunks':'curved coconut trunks',x,rootY,rootZ,radius,height,leanX,leanZ,areca);
+    palmStem(areca?'areca trunks':'curved coconut trunks',x,rootY,rootZ,radius,height,leanX,leanZ,areca,reference?.leanStart);
     const top=[x+leanX,rootY+height,rootZ+leanZ], size = (areca ? range(.39, .50) : range(.78, 1.13));
     const frondCount = areca ? 8 : 12, rotation = range(0, Math.PI * 2);
     for (let i = 0; i < frondCount; i++) {
@@ -1124,14 +1133,21 @@ export function buildLandscape(K, {mobile=false}={}) {
     }
   }
   // Foreground coconut spacing follows the bank paths, preserving lake views.
-  for (const p of [[-23,-13,13],[-23.5,-25,16],[-22.9,-35,12],[-23,-43,15],[60,-40,14],[58.8,-27,16,false,{leanX:.3,leanZ:4.4,radius:.19,rootY:.486}],[-14,-48,15],[-1,-48.5,17],[13,-48,14],[-20,28,15],[-13,29,17],[0,30,14],[13,28,16],[18,35,15]]) palm(...p);
+  for (const p of [[-23,-13,13],[-23.5,-25,16],[-22.9,-35,12],[-23,-43,15],[60,-40,14],[58.8,-27,16,false,{leanX:.3,leanZ:4.4,radius:.19,rootY:.486}],[-14,-48,15],[-3.28,-56.22,17],[13,-48,14],[-20,28,15],[-13,29,17],[0,30,14],[13,28,16],[18,35,15]]) palm(...p);
   // 15.23.35 / 15.23.38 / 15.30.09 show palms between the west-bank track and coping.
   // Place two of the photographed row, away from both stair heads and the shop viewpoint.
   {
     const saved=seed;
     seed=152335;
-    palm(-5.79,farZinv(-35.05,-5.79),14.3,false,{leanX:.55,leanZ:.18,radius:.16,rootY:.022});
-    palm(-5.76,farZinv(-32.33,-5.76),13,false,{leanX:.70,leanZ:-.23,radius:.17,rootY:.022});
+    palm(-5.79,farZinv(-34.02,-5.79),14.3,false,{leanX:.55,leanZ:.18,radius:.16,rootY:.022});
+    palm(-5.76,farZinv(-30.26,-5.76),13,false,{leanX:.70,leanZ:-.23,radius:.17,rootY:.022});
+    // 15.22.00 / 15.23.08. Sparse leaning palms rise from the water's
+    // side of the path, outside the stair heads and the pavilion access.
+    for(const [x,z,h,leanX,leanZ,radius] of [
+      [6.38,-36.095,16.4,-.32,1.17,.161],[16.63,-36.081,18.1,.66,1.89,.183],
+      [20.14,-36.094,14.8,.53,4.45,.169],[29.58,-36.10,15.1,-1.44,1.15,.17],
+      [38.69,-36.11,17.21,-1.9,1.81,.168],
+    ])palm(x,farZinv(z),h,false,{leanX,leanZ,radius,leanStart:.76});
     seed=saved;
   }
   for (let i = 0; i < 29; i++) {
@@ -1241,11 +1257,11 @@ export function buildLandscape(K, {mobile=false}={}) {
   }
 
   function naturalCanopyGeometry(kind) {
-    const shrub=kind==='shrub',distant=kind==='distant',brush=kind==='brush',open=kind==='open'||brush;
+    const shrub=kind==='shrub',distant=kind==='distant',brush=kind==='brush',open=kind==='open'||brush||shrub;
     const core=new THREE.SphereGeometry(1,distant||open?7:10,distant||open?4:5);
     const point=core.attributes.position,normal=core.attributes.normal,uv=core.attributes.uv;
     const positions=[],normals=[],colors=[],uvs=[],indices=Array.from(core.index.array);
-    const spread=distant?.98:brush?.53:open?.64:shrub?.75:.88;
+    const spread=distant?.93:brush?.53:shrub?.49:open?.64:.83;
     for(let i=0;i<point.count;i++){
       const x=point.getX(i),y=point.getY(i),z=point.getZ(i);
       const lobe=spread+.15*Math.sin(x*5.5+z*3.1)*Math.cos(y*3.5-z*4.7)+.098*Math.cos(x*8.2-y*3.7+z*5.1);
@@ -1258,7 +1274,7 @@ export function buildLandscape(K, {mobile=false}={}) {
     }
     // Leaf bunches start inside the opaque crown and continue out beyond it.
     // The crease keeps the silhouette and lighting varied from all sides.
-    const count=distant?9:shrub?17:brush?(mobile?31:48):open?26:20;
+    const count=distant?9:shrub?(mobile?24:40):brush?(mobile?31:48):open?26:24;
     for(let i=0;i<count;i++){
       const angle=2.399963*i+(shrub?.9:.15),jitter=plantNoise(i,shrub?91:brush?61:38);
       const height=(.94-(i+.5)*1.61/count)+(jitter-.5)*.15;
@@ -1269,13 +1285,15 @@ export function buildLandscape(K, {mobile=false}={}) {
       const root=axis.clone().multiplyScalar(open?.22+.22*jitter:.43+.09*jitter);
       root.y*=shrub?.69:.91;
       const edge=axis.clone().multiplyScalar(open?.62+jitter*.12:.54+jitter*.10);
-      const width=(brush?.21:open?.27:.29)+jitter*.19;
+      const width=(brush?.21:shrub?.24:open?.27:.29)+jitter*.19;
       const base=positions.length/3,tile=i%4;
       for(const [along,across,fold,u,v] of [[0,-.34,0,0,0],[1,-1,0,1,0],[1,1,0,1,1],[0,.34,0,0,1],[.56,0,.10,.56,.5]]){
         const p=root.clone().addScaledVector(edge,along).addScaledVector(tangent,width*across).addScaledVector(bend,fold);
         p.y*=shrub?.91:1;
         positions.push(p.x,p.y,p.z);
-        const n=axis.clone().addScaledVector(bend,.55).normalize();
+        // Shade the crease as two sides of a spray. Adjacent bunches have
+        // different elevations, so the outside does not read as one sphere.
+        const n=bend.clone().multiplyScalar(.70).addScaledVector(axis,.45+fold).addScaledVector(tangent,.35*across).normalize();
         normals.push(n.x,n.y,n.z);
         const tone=.86+.17*height+.24*jitter+.15*along;
         colors.push(tone*.99,tone,tone*.975);
@@ -1355,6 +1373,7 @@ export function buildLandscape(K, {mobile=false}={}) {
     if (x > 7.5 && x < 11.9 + size && z > 8.2 - size && z < 12.8 + size) return;
     // Nor on the straight asphalt of the lane.
     if (x > -40 && x < 20 && Math.abs(z + 5) < 2.1 + size * .5) return;
+    if(z< -45.5&&z> -50&&x> -4.8&&x<50&&onBankPath(x,farZ(z+refitShift),.34+.69*size))return;
     if (vergeY !== null) {
       instance('Rising lane low leafy shrubs', shrubCanopy, canopyMaterial,
         [x, vergeY + size*.20, z], [scale[0]*.76, scale[1]*.63, scale[2]*.84], q, tint.clone().multiplyScalar(.83));
@@ -1381,13 +1400,13 @@ export function buildLandscape(K, {mobile=false}={}) {
   seed = weedSeed;
   // Small tufts on the wild edges, kept away from the walking paths.
   const grassPositions=[],grassIndices=[],grassColors=[];
-  for(let i=0;i<(mobile?6:10);i++){
+  for(let i=0;i<(mobile?9:14);i++){
     const a=i*2.399,dx=Math.cos(a),dz=Math.sin(a);
-    const h=.31+.37*plantNoise(i,21),reach=.15+.28*plantNoise(87,i);
-    const green=new THREE.Color(i%5===2?'#9e955d':i%2?'#748749':'#637545');
+    const h=.20+.29*plantNoise(i,21),reach=.17+.19*plantNoise(87,i);
+    const green=new THREE.Color(i%7===2?'#948a50':i%2?'#617537':'#536440');
     for(let j=0;j<4;j++){
-      const t=j/3,r=.014+reach*t**1.60,w=(.014+.017*plantNoise(i,17))*(1-t*t);
-      const y=j===0?-.10:h*(1.55*t-.53*t*t)-reach*t**4*.65;
+      const t=j/3,r=.035+reach*t**1.48,w=(.006+.011*plantNoise(i,17))*(1-t*t);
+      const y=j===0?-.06:h*(1.60*t-.63*t*t)-reach*t**4*.59;
       const light=.45+.62*t,k=grassPositions.length/3;
       for(const side of j===3?[0]:[-1,1]){
         grassPositions.push(dx*r-side*dz*w,y,dz*r+side*dx*w);
@@ -1419,6 +1438,7 @@ export function buildLandscape(K, {mobile=false}={}) {
     const x = i % 4 ? range(-4.8, 49.8) : range(-21, -5), z = range(-55, -45.6), s = range(.6, 1.25);
     if (x > -19.2 && x < -16.6 || x > -17.4 && x < -6.6 && z < -50.6) continue;
     const height=s*range(.9,1.3),q=new THREE.Quaternion().setFromAxisAngle(up,range(0,6.28));
+    if(x> -4.8&&x<50&&onBankPath(x,farZ(z+refitShift),.35))continue;
     if(clearOppositeBuildings(x,z)===z)instance('grass and weeds along wild banks',grassGeometry,grassTufts,[x,.025,z],[s,height,s],q);
   }
   seed = tuftSeed;
@@ -1758,8 +1778,23 @@ export function buildLandscape(K, {mobile=false}={}) {
   // Low hedge and a worn footpath separate the buildings from the bank.
   ow('hall dirt approach',-17.9,.024,-48.0,2.4,.045,12.2,lateritePath);
   const neighborSeed=seed;
-  for(const [x,z,h] of [[-15.5,-48.6,21],[-8.2,-48.4,24],[1.2,-49.0,20],[14.5,-51.8,23],[21,-54,25],[33,-53.0,22],[46,-52,24]])palm(x,z,h);
+  for(const [x,z,h] of [[-15.5,-48.6,21],[-6.53,-49.44,21],[1.2,-49.0,20],[14.5,-51.8,23],[21,-54,25],[33,-53.0,22],[46,-52,24]])palm(x,z,h);
   for(let i=0;i<24;i++)shrub(17+i*1.22,-53.3-(i%3)*.8,.65+(i%4)*.12);
+  // Tree cover behind and between the buildings, broken into different
+  // heights. Retain gaps for the two gables and the low white roof.
+  seed=153002;
+  for(const [x,z,h,r] of [[17.95,-59.12,7.3,3.68],[19.56,-61.41,10.8,4.1],
+    [10.23,-68.13,9.31,4.12],[26.06,-71.24,12.86,5.1],[31.75,-71.38,9.5,3.28],
+    [44.63,-73.34,11.2,5.1],[47.82,-59.52,8.2,3.21],[48.89,-65.21,10.8,4.48],
+    [4.6,-61.91,6.88,3.17],[-.46,-63.08,9.36,3.76],[-21.9,-60.81,8.35,3.68]]){
+    broadleaf(x,z,h,r,false,openTreeCanopy);
+  }
+  for(let i=0;i<77;i++){
+    const x=range(-6.21,49.67),z=range(-77.12,-69.94);
+    shrub(x,z,range(1.08,2.89));
+  }
+  for(let i=0;i<42;i++)
+    shrub(i%2?range(16.31,20.36):range(46.4,49.1),range(-62.51,-52.84),range(.88,1.97));
   seed=neighborSeed;
   ancillary('eastern garden service house', 67, 42, 9.1, 6.0, 2.7);
 
@@ -3015,10 +3050,12 @@ export function buildLandscape(K, {mobile=false}={}) {
       planting.push([-5.75+.15*Math.sin(z),z,.43,reach,h,density]);
     }
     for(const [start,end] of [[-.7,11.6],[14.8,32.5],[35.6,49.1]]){
-      for(let x=start+.55;x<end;x+=1.25+plantNoise(x,end)*1.05){
-        const h=.57+plantNoise(end,x)*.56;
-        planting.push([x,-37.78-.31*plantNoise(x,22),.74,.48,h,21]);
-        if(plantNoise(8,x)>.24)planting.push([x-.13,-36.01,.43,.125,h*.75,10]);
+      for(let x=start+.55;x<end;x+=.94+plantNoise(x,end)*.79){
+        const h=.74+plantNoise(end,x)*.61;
+        const z=farZ(bankEdge)-bankTrace(x);
+        planting.push([x,z-1.03-.35*plantNoise(x,22),.83,.45,h,31]);
+        if(plantNoise(8,x)>.18)planting.push([x-.13,-36.04,.63,.149,h*.76,18]);
+        if(x>15&&x<30)planting.push([x+.27,farZ(bankEdge)-bankBypass(x)-.84,.75,.42,h*.86,28]);
       }
     }
     const twig=new THREE.CylinderGeometry(.36,.55,1,4,1,true);
@@ -3030,7 +3067,8 @@ export function buildLandscape(K, {mobile=false}={}) {
       // Final coordinates let both parts of a stem share the same grade.
       const y=cx>bankEnd?(cz< -30?FAR_TOP:.015):Math.max(.013,grade(x,z)-.021);
       const root=[x,y,z],mid=[x+dx*.31,y+h*.55,z+dz*.31],top=[x+dx,y+h,z+dz];
-      const keep=!mobile||i%2===0||cz> -10;
+      const farBank=cz<-35.8;
+      const keep=(!mobile||i%2===0||cz> -10)&&(!farBank||!onBankPath(x,z,.35));
       if(keep){
         segment('Verge balsam rooted stems',stem,root,mid,.005,.0035,twig,rooted);
         segment('Verge balsam rooted stems',stem,mid,top,.0035,.0018,twig,rooted);
@@ -3042,13 +3080,13 @@ export function buildLandscape(K, {mobile=false}={}) {
         const point=base.map((value,index)=>THREE.MathUtils.lerp(value,end[index],weight));
         const yaw=rotation+j*2.4+(randomPlant()-.5)*.7;
         const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(.20,yaw,.05+randomPlant()*.62,'YXZ'));
-        const size=(.115+randomPlant()*.082)*(1-t*.38);
+        const size=((farBank?.156:.115)+randomPlant()*.082)*(1-t*.36);
         if(keep)rooted('Verge balsam narrow leaves',leaves,foliage,point,[size,size,size],q,leafTints[(i+j)%leafTints.length]);
       }
       if(randomPlant()<.63){
         const yaw=rotation+(randomPlant()-.5)*1.3;
         const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.2-randomPlant()*.8,yaw,randomPlant()*2,'YXZ'));
-        const size=.018+randomPlant()*.015;
+        const size=(farBank?.026:.018)+randomPlant()*.015;
         if(keep)rooted('Verge balsam small mauve flowers',bloom,flower,top,[size,size,size],q,flowerTints[i%flowerTints.length]);
       }
     }
@@ -3333,16 +3371,39 @@ export function buildLandscape(K, {mobile=false}={}) {
    for(const l of K.labels)if(l.position[2]<edge)l.position[1]+=lift(l.position[0],l.position[2]);
    // Weedy ground rather than bare laterite, with a worn footpath along the bank top.
    const earth=verge.clone();earth.color.set('#d7d9c3'); // the same worn turf as the other banks, a little duller (it was one flat olive)
-   for(const [a,b,end] of [[x0,-3.5,bend],[-1.1,32.9,back],[35.1,x1,back]]){
-     const z=(edge+end)/2;
-     box('Far bank raised earth terrace',(a+b)/2,(FAR_TOP-.3)/2,z,b-a,FAR_TOP+.3,edge-end,earth);
-     K.surface((a+b)/2,z,b-a,edge-end,FAR_TOP);
+   // Make the trails the actual earth surface. A second, thin strip
+   // over the bank used to flash through both upper stair landings.
+   const depth=5.35;
+   const trail=new THREE.MeshStandardMaterial({roughness:1,map:K.weatheredMap(152308,(u,v,n,g)=>{
+     const x=x0+(x1-x0)*u,d=depth*v;
+     const grit=n(247,29)+.77*n(137,23)+g;
+     const dust=n(51,5)+.56*n(134,12)+.23*grit;
+     const drift=.074*n(22,3)+.037*n(86,9);
+     const wear=(w,r)=>1-smooth(Math.abs(d-w+drift)+.054*dust+.053*grit,.095,r);
+     const growth=smooth(n(141,12)+.62*n(227,19)+.3*grit,.25,1.73);
+     const worn=Math.max(wear(bankTrace(x),.52),.86*wear(bankBypass(x),.48))*(1-.64*growth);
+     const dustY=91+13*dust+9*grit+19*g;
+     const turf=79+14*dust+8*grit+21*g;
+     return [turf+3+(dustY+39-turf)*worn,turf+16+(dustY-turf-16)*worn,turf-29+(dustY+7-turf)*worn];
+   },2048,224)});
+   trail.name='Narrow far bank earth trail';
+   trail.map.wrapS=trail.map.wrapT=THREE.ClampToEdgeWrapping;
+   function terrace(name,a,b,start,end){
+     const x=(a+b)/2,limit=Math.max(edge-depth,end);
+     const path=box(name,x,(FAR_TOP-.3)/2,(start+limit)/2,b-a,FAR_TOP+.3,start-limit,earth);
+     path.material=[earth,earth,trail,earth,earth,earth];
+     const {position,normal,uv}=path.geometry.attributes;
+     for(let i=0;i<position.count;i++)if(normal.getY(i)>.5){
+       uv.setXY(i,(x+position.getX(i)-x0)/(x1-x0),1+(path.position.z+position.getZ(i)-edge)/depth);
+     }
+     if(end<limit)box(name,x,(FAR_TOP-.3)/2,(limit+end)/2,b-a,FAR_TOP+.3,limit-end,earth);
+     K.surface(x,(start+end)/2,b-a,start-end,FAR_TOP);
    }
-   // Behind the first part of the landing the slope swings east. Carry
-   // its toe past the canopy so the ground floor keeps its headroom.
-   box('Far bank earth behind corner stair',-2.3,(FAR_TOP-.3)/2,(-38.4+bend)/2,2.4,FAR_TOP+.3,-38.4-bend,earth);
-   K.surface(-2.3,(-38.4+bend)/2,2.4,-38.4-bend,FAR_TOP);
-   box('Far bank earth behind pavilion entry',34,(FAR_TOP-.3)/2,(-38.8+back)/2,2.2,FAR_TOP+.3,-38.8-back,earth);K.surface(34,(-38.8+back)/2,2.2,-38.8-back,FAR_TOP);
+   for(const [a,b,end] of [[x0,-3.5,bend],[-1.1,32.9,back],[35.1,x1,back]])
+     terrace('Far bank raised earth terrace',a,b,edge,end);
+   // The slope swings east behind the landing, clear of the low canopy.
+   terrace('Far bank earth behind corner stair',-3.5,-1.1,-38.4,bend);
+   terrace('Far bank earth behind pavilion entry',32.9,35.1,-38.8,back);
    // A continuous wedge on each side bears against the terrace. Keep the
    // full width of each ramp together at the far-bank remap boundary.
    for(const side of [-1,1]){
@@ -3356,29 +3417,7 @@ export function buildLandscape(K, {mobile=false}={}) {
      slope.geometry.computeVertexNormals();
      K.ramp(x,z,fall,front-back,side<0?'x':'-x',0,FAR_TOP);
    }
-   // The opposite-bank footpath is a narrow trace in the grass, with
-   // compacted red earth down its centre and broken, overgrown edges.
-   const trail=new THREE.MeshStandardMaterial({roughness:1,map:K.weatheredMap(152308,(u,v,n,g)=>{
-     const grit=n(247,29)+.77*n(137,23)+g;
-     const dust=n(17,3)+.56*n(42,9)+.23*grit;
-     const offset=1.84*(v-.38)+.091*n(6,2)+.055*n(21,4);
-     const wear=1-smooth(Math.abs(offset)+.047*dust+.038*grit,.105,.42);
-     const growth=smooth(n(66,7)+.62*n(127,19)+.3*grit,.42,1.88);
-     const worn=wear*(1-.51*growth);
-     const earth=94+13*dust+16*grit+8*g;
-     const turf=80+12*dust+12*grit+12*g;
-     return [turf+(earth+46-turf)*worn,turf+16+(earth-turf-16)*worn,turf-31+(earth-23-turf+31)*worn];
-   },1024,160)});
-   trail.name='Narrow far bank earth trail';
-   for(const [a,b] of [[x0,-3.5],[-1.1,32.9],[35.1,x1]]){
-     const width=b-a,depth=1.84;
-     const path=box('Far bank worn footpath along the bank top',(a+b)/2,FAR_TOP-.012,edge-depth/2,width,.032,depth,trail);
-     const {position,uv}=path.geometry.attributes;
-     for(let i=0;i<position.count;i++){
-       const z=position.getZ(i);
-       uv.setXY(i,(position.getX(i)+path.position.x)/14.3,.5+z/depth);
-     }
-   }
+
   }
   // Bring the far bank closer (see farZ): move what lies beyond, stretch what spans.
   {const b3=new THREE.Box3(),m=new THREE.Matrix4(),p=new THREE.Vector3();
@@ -3563,12 +3602,30 @@ export function buildLandscape(K, {mobile=false}={}) {
      if(i%6===1&&x> -6.29)thicket(x,z,y,.30+size*.57,.42+size*.79,i);
      if(i%8===0)thicket(x,z,y,.36+size*.48,.58+size,i);
    }
-   for(let i=0;i<(mobile?48:105);i++){
-     const x=-.56+r()*49.5,z=-37.74-r()*.63;
+   for(let i=0;i<(mobile?79:144);i++){
+     const x=-.56+r()*49.5,z=-37.64-r()*.88;
+     if(onBankPath(x,z,.62))continue;
      if(Math.abs(x-13.2)<1.8||Math.abs(x-34.05)<1.73)continue;
      thicket(x,z,FAR_TOP,.37+r()*.44,.43+.60*r(),i);
    }
 
+   // Low plants fill in the soil between the taller flowers. The two
+   // stair landings and the path under the palms retain their open width.
+   {n=152300;
+    for(let i=0;i<(mobile?435:880);i++){
+      const x=-.65+r()*50,z=-36.01-r()*5.14;
+      if(onBankPath(x,z,.44)||Math.abs(x-34)<1.65||Math.abs(x-13.25)<1.54||
+        z>-37.71&&(Math.abs(x-9.35)<.65||Math.abs(x-17.25)<.61))continue;
+      const size=.19+r()*.39;
+      rooted('Far bank low herbs and weeds',roadWeed,sprayMaterial,[x,FAR_TOP-.012,z],
+        [size,.19+r()*.57,size],spin(r()*Math.PI*2),herbTints[i%herbTints.length]);
+      if(i%6===1&&z< -37.51&&!onBankPath(x,z,.74))
+        thicket(x,z,FAR_TOP,.32+r()*.43,.66+r()*.61,i);
+    }
+   }
+   // Keep the established tree positions independent of mobile grass
+   // density, the number of wildflowers and the placement of gravel.
+   n=591957542;
    const belt=new THREE.Group();belt.name='West bank tall roadside green belt';group.add(belt);
    const detail=new Map(),place=addInstance.bind(null,detail);
    const tint=()=>new THREE.Color(leafPalette[Math.floor(r()*leafPalette.length)]).lerp(shrubSun,.34).multiplyScalar(1.06+.47*r());
@@ -3613,6 +3670,75 @@ export function buildLandscape(K, {mobile=false}={}) {
      crown('West bank varied tall understory',brush,x,.47*sy,z,.71+r()*.66,sy,.69+r()*.82,q);
    }
    addBatches(detail,belt);
+  }
+  // Broad, wind-split banana leaves behind the far-bank path (15.23.08
+  // and 15.30.02). A folded sheet either side of a pale midrib, with
+  // the petiole growing out of the top of the overlapping leaf sheaths.
+  {
+    const stemMat=new THREE.MeshStandardMaterial({roughness:.98,map:K.weatheredMap(152304,(u,v,n,g)=>{
+      const fibre=n(106,7)+.67*n(205,15)+.21*g;
+      const peel=smooth(n(16,3)+.41*fibre+.55*n(49,5),.44,1.62);
+      const age=.47+.53*v,light=12*fibre+23*n(5,1)-37*age;
+      return [99+light+23*peel,122+light-32*peel,64+light-26*peel];
+    },256,384)});
+    const leafMat=new THREE.MeshStandardMaterial({side:THREE.DoubleSide,roughness:.86,map:K.weatheredMap(152308,(u,v,n,g)=>{
+      const side=Math.abs(u-.5)*2,t=1-v;
+      const vein=t*71-4.4*side+.51*n(3,23)+.22*side*n(2,97);
+      const stria=8*Math.cos(6.283*vein)+4*Math.cos(6.283*vein*2.07);
+      const center=1-smooth(side,.016,.025+.033*v);
+      const fleck=12*n(5,11)+8*n(21,8)+5*n(40,68)+7*g;
+      const scar=smooth(side,.83,1)*smooth(n(12,71)+.37*g,.23,1.2);
+      const y=103+stria+fleck+18*side+30*center;
+      return [y-46+42*center+23*scar,y-24*scar,y-58-24*scar];
+    },192,512)});
+    const stem=new THREE.CylinderGeometry(.34,.60,1,9);
+    function blade(torn){
+      const p=[],uv=[],tri=[],count=mobile?14:24;
+      function row(t,tear=0){
+        const arch=.28*Math.sin(t*Math.PI)-.18*t**3;
+        const half=t<.185?.006:.003+.136*Math.max(0,Math.sin((t-.185)*Math.PI/.815))**.57;
+        for(const u of [-1,-.59,-.04,0,.04,.59,1]){
+          const span=(tear*u>0?.23:1)*u;
+          const width=half*span,fold=Math.abs(width);
+          const rib=t*21+Math.abs(span)*1.37;
+          p.push(t+fold*.43,arch-fold*(.24+.10*Math.sin(rib))-.019*fold*Math.sin(4*rib)
+            +.004*width*Math.cos(rib)+.025*t*Math.sin(t*11)*u+(u===0?.004:0),width);
+          uv.push(.5+.494*span,.012+t*.976);
+        }
+        if(t===0)return;
+        const b=p.length/3-7;
+        for(let k=b;k<b+6;k++)tri.push(k-7,k-6,k,k-6,k+1,k);
+      }
+      for(let j=0;j<=count;j++){
+        row(j/count);
+        if(torn&&j>5&&j<count-1&&plantNoise(j,18)<.29){
+          row((j+.11)/count,j%2?1:-1);
+          row((j+.21)/count);
+        }
+      }
+      const g=new THREE.BufferGeometry();
+      g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));
+      g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+      g.setIndex(tri);g.computeVertexNormals();return g;
+    }
+    const blades=[blade(false),blade(true)];
+    for(const [cx,cz,h] of [[18.36,-47.2,3.31],[20.26,-51.1,2.91],[34.64,-45.1,2.57],
+      [43.64,-42.82,3.56],[46.16,-44.08,4.05],[47.93,-48.77,3.16],[1.36,-54.8,2.96]]){
+      for(let j=0;j<3;j++){
+        const a=cx+j*2.38,x=cx+.57*Math.cos(a),z=cz+.52*Math.sin(a);
+        const rise=h*(j===0?1:.53+.27*plantNoise(cx,j));
+        const top=[x+.18*Math.cos(a),FAR_TOP+rise,z+.26*Math.sin(a)];
+        segment('Banana grove trunk sheaths',stemMat,[x,FAR_TOP-.04,z],top,.132,.091,stem,rooted);
+        for(let k=0;k<10;k++){
+          const angle=a+k*2.4,opened=k/9;
+          const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(.16*Math.cos(angle),angle,1.28-1.71*opened,'YXZ'));
+          const s=(.48+.25*plantNoise(cx+k,z))*(.96+.29*Math.sin(opened*3))*rise;
+          const tip=[top[0],top[1]-.17*opened,top[2]],torn=k>=3;
+          const tint=new THREE.Color(.92,1,.96).multiplyScalar(1.14-.53*opened+.24*plantNoise(z,k));
+          rooted(torn?'Banana split leaves':'Banana young leaves',blades[+torn],leafMat,tip,[s,s*(.3+.52*opened),s*(.63+.46*opened)],q,tint);
+        }
+      }
+    }
   }
   addBatches(rootedPlants);
   finishPalms();
