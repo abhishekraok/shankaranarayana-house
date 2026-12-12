@@ -219,7 +219,66 @@ assert.equal(gableRay.intersectObject(house,true)[0]?.object.name,'God room fade
 // The newly identified left-side interior photo shows daylight through this grille.
 const sideWindowRay=new THREE.Raycaster(HV(0,2.4,8.46),new THREE.Vector3(1,0,0),0,2.5);
 assert.equal(sideWindowRay.intersectObject(house,true).length,0,'God-room side grille has a real opening, without the old shutter or trim across it');
+// The front wall plate, capitals and end walls stay under the tile plane.
+// Trace the vulnerable crossings as well as an unobstructed span between posts.
+{
+  const skin=house.getObjectByName('Entrance veranda roof tiles');
+  const band=new THREE.Box3().setFromObject(skin).expandByScalar(.25),front=[];
+  house.traverse(o=>{
+    if(o.isMesh && new THREE.Box3().setFromObject(o).intersectsBox(band))front.push(o);
+  });
+  for(const x of [-6.4,-4.30,-3.8,-1.55,.35,1.55,4.3,5.6,8.7,9.14]){
+    for(const z of [-1.28,-1.05,-.97,-.90,-.052]){
+      const ray=new THREE.Raycaster(HV(x,4,z),new THREE.Vector3(0,-1,0),0,2);
+      const top=ray.intersectObjects(front,false)[0];
+      assert.ok(/Mangalore tile courses|Dry grass and moss|Entrance veranda roof tiles/.test(top?.object.name),
+        `${top?.object.name} breaks through the awning at ${x}, ${z}`);
+    }
+  }
+}
+// Each hip drains towards its own eave. The texture has a fixed course
+// height on the sloping surface and a single orientation across the seam.
+for(const name of ['Broad upper facade tiled roof tiles','Temple-side wing hipped tiled roof tiles']){
+  const {position:p,normal:n,uv}=house.getObjectByName(name).geometry.attributes;
+  for(let i=0;i<p.count;i+=3){
+    const a=new THREE.Vector3().fromBufferAttribute(n,i);
+    const along=new THREE.Vector3(0,1,0).projectOnPlane(a).normalize();
+    for(const k of [1,2]){
+      const d=new THREE.Vector3().fromBufferAttribute(p,i+k).sub(new THREE.Vector3().fromBufferAttribute(p,i));
+      assert.ok(Math.abs(12*.34*(uv.getY(i+k)-uv.getY(i))-along.dot(d))<.0001,
+        name+' courses keep their pitch across every face');
+    }
+  }
+}
 const roofBounds=new THREE.Box3().setFromObject(house.getObjectByName('Broad upper facade tiled roof'));
+// The pole, its crossarm and the curving cables must pass outside the roof.
+landscape.traverse(o=>{
+  if(!/^(Lane slender utility pole|Utility pole short crossarm|Sagging roadside utility wire)$/.test(o.name))return;
+  const p=o.geometry.attributes.position,v=new THREE.Vector3();
+  for(let i=0;i<p.count;i++){
+    v.fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld);
+    assert.ok(roofBounds.distanceToPoint(v)>.05,o.name+' must clear the upper eave');
+  }
+});
+// Test the cloth against the actual capping and fascia. A height test alone
+// would also flag the portion that hangs harmlessly below the roof.
+{
+  const end=house.getObjectByName('Temple-side wing hipped tiled roof');
+  const pieces=end.children.filter(o=>/ hip cap$|roof tiles$|fascia$/.test(o.name));
+  const cloth=end.children.filter(o=>o.name.startsWith('Blue tarp'));
+  assert.equal(cloth.length,2);
+  const ray=new THREE.Raycaster(),a=new THREE.Vector3(),b=new THREE.Vector3();
+  for(const o of cloth){
+    const p=o.geometry.attributes.position,index=o.geometry.index.array;
+    for(let i=0;i<index.length;i+=3)for(let j=0;j<3;j++){
+      a.fromBufferAttribute(p,index[i+j]).applyMatrix4(o.matrixWorld);
+      b.fromBufferAttribute(p,index[i+(j+1)%3]).applyMatrix4(o.matrixWorld).sub(a);
+      ray.far=b.length();
+      ray.set(a,b.normalize());
+      assert.equal(ray.intersectObjects(pieces,false).length,0,o.name+' crosses the tile or fascia');
+    }
+  }
+}
 assert.ok(roofBounds.max.y>8.75&&roofBounds.max.y<9.05,'Upper roof ridge has half the former attic rise');
 assert.ok(Math.abs(new THREE.Box3().setFromObject(temple.getObjectByName('Entrance wash wall')).min.y)<.001,'Tap wall reaches the ground');
 assert.ok(Math.abs(new THREE.Box3().setFromObject(temple.getObjectByName('Entrance wash trough grounded base')).min.y)<.001,'Trough has a grounded base');

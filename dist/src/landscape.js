@@ -2179,7 +2179,8 @@ export function buildLandscape(K, {mobile=false}={}) {
   box('Lane bend raised laterite terrace',-44.5+bendShift,bendRise/2,-1.2,9.0,bendRise,8.0,materials.redSoil);
   K.surface(-44.5+bendShift,-1.2,9.0,8.0,bendRise);
   // Poles and four sagging wires on photo-left when looking away from temple.
-  const poles=[[-15,-.8],[-36,-1.0],[-57,-2.6],[-80,-11.6]];
+  // Clear the house eave with the full crossarm and all four outgoing wires.
+  const poles=[[-15,-2.59],[-36,-1.0],[-57,-2.6],[-80,-11.6]];
   for(const [x,z] of poles){
     K.cylinder(group,'Lane slender utility pole',x,3.55,z,.055,.085,7.1,materials.trunkRings,9,true);
     box('Utility pole short crossarm',x,6.62,z,.10,.11,1.25,'wood');

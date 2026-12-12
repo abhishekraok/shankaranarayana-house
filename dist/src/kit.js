@@ -3,6 +3,21 @@ import * as THREE from 'three';
 let seed=1827;
 function random(){seed=(seed*1664525+1013904223)>>>0;return seed/4294967296;}
 function canvasTexture(kind, color){
+  if(kind==='tile'){
+    // Weathered Mangalore tile. One repeat covers 12 pans by 12 courses.
+    // The channel runs downhill. A rounded lower lip shades the course below.
+    return weatheredMap(93521,(u,v,noise,grit)=>{
+      const x=u*12,y=v*12,s=x%1,t=y%1,i=Math.floor(x),j=Math.floor(y);
+      const baked=Math.sin(37*i+17*j+Math.cos(5*j+9*i)*11);
+      const pan=Math.cos(4*Math.PI*s),ridge=Math.max(0,pan);
+      const lip=.946+.022*pan+.005*grit;
+      const edge=Math.exp(-(((t-lip)*39)**2)),recess=t>lip+.016?1:Math.max(0,1-13*t);
+      const patina=noise(5,4)*8+noise(24,12)*7+noise(55,32)*6+noise(163,176)*9+grit*8;
+      const dry=Math.max(0,noise(11,6)+.35*noise(89,75)-.32);
+      const light=89+patina+baked*9+pan*9+ridge*4+edge*36-recess*42;
+      return [light+9+dry*21,light+dry*23,light+4+dry*9];
+    });
+  }
   const c=document.createElement('canvas');c.width=c.height=512;
   const ctx=c.getContext('2d');ctx.fillStyle=color;ctx.fillRect(0,0,512,512);
   const im=ctx.getImageData(0,0,512,512),d=im.data;
@@ -11,17 +26,7 @@ function canvasTexture(kind, color){
     for(let k=0;k<3;k++)d[i+k]=Math.max(0,Math.min(255,d[i+k]+n));
   }
   ctx.putImageData(im,0,0);
-  if(kind==='tile'){
-    // Aligned Mangalore tile channels, with a raised rippled lip on each course.
-    for(let row=0;row<16;row++)for(let col=0;col<16;col++){
-      const x=col*32,y=row*32,l=31+random()*7;
-      ctx.fillStyle=`hsl(330 5% ${l}%)`;ctx.fillRect(x,y,32,32); // 15.23.35 / 15.11.58: weathered tiles read grey-mauve, not brown
-      const gr=ctx.createLinearGradient(x,y,x+32,y);gr.addColorStop(0,'#14171588');gr.addColorStop(.24,'#bdb4b077');gr.addColorStop(.52,'#d6cfcc44');gr.addColorStop(.84,'#181b1999');gr.addColorStop(1,'#14171588');ctx.fillStyle=gr;ctx.fillRect(x,y,32,32);
-      ctx.strokeStyle='#c0b39a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y+29);ctx.quadraticCurveTo(x+16,y+22,x+32,y+29);ctx.stroke();
-      ctx.strokeStyle='#232923';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x,y+32);ctx.quadraticCurveTo(x+16,y+26,x+32,y+32);ctx.stroke();
-      if(random()<.16){ctx.fillStyle='#72785855';ctx.fillRect(x+5,y+3,17,10);}
-    }
-  }else if(kind==='wood'){
+  if(kind==='wood'){
     for(let i=0;i<380;i++){
       ctx.strokeStyle=i%3?'#13141010':'#bdaa8412';ctx.lineWidth=random()*2+.3;ctx.beginPath();let x=random()*512;ctx.moveTo(x,0);
       for(let y=0;y<=512;y+=32)ctx.lineTo(x+Math.sin(y*.015+x)*4,y);ctx.stroke();
@@ -68,7 +73,7 @@ function weatheredMap(seed,paint,width=512,height=512){
 export function createKit(){
   const defs={plaster:['plaster','#d6d6cd'],aqua:['plaster','#9fd6d4'],red:['red','#833d30'],wood:['wood','#43372a'],blue:['wood','#277b91'],tile:['tile','#61513e'],stone:['stone','#5c6256'],paleStone:['stone','#b8b8a1'],cream:['plaster','#ded7bb'],pink:['plaster','#ba9690'],earth:['plain','#7a4c3a'],grass:['plain','#677344']};
   const M={};for(const [n,[kind,color]]of Object.entries(defs)){
-    const t=canvasTexture(kind,color);M[n]=new THREE.MeshStandardMaterial({map:t,bumpMap:t,bumpScale:kind==='tile'?.09:kind==='wood'?.012:.006,roughness:kind==='red'?.62:.91});
+    const t=canvasTexture(kind,color);M[n]=new THREE.MeshStandardMaterial({map:t,bumpMap:t,bumpScale:kind==='tile'?.022:kind==='wood'?.012:.006,roughness:kind==='red'?.62:.91});
   }
   M.tile.color.setRGB(.87,.85,.80);
   Object.assign(M,{gold:new THREE.MeshStandardMaterial({color:0xb99548,metalness:.66,roughness:.38}),leaf:new THREE.MeshStandardMaterial({color:0x4f6b31,roughness:.86,side:THREE.DoubleSide}),metal:new THREE.MeshStandardMaterial({color:0x616258,metalness:.65,roughness:.6}),black:new THREE.MeshStandardMaterial({color:0x242b25,roughness:.84}),glass:new THREE.MeshStandardMaterial({color:0xa0b6aa,roughness:.15,transparent:true,opacity:.4}),water:new THREE.MeshStandardMaterial({color:0x377651,roughness:.2,metalness:.28})});
@@ -129,7 +134,10 @@ vGrimePos=(modelMatrix*grimeP).xyz;`);
     const sub=new THREE.Group();sub.name=name;g.add(sub);
     K.box(sub,name+' foot',x,b+.08,z,r*2.8,.16,r*2.8,mat);
     K.cylinder(sub,name+' base',x,b+.22,z,r*1.15,r*1.5,.14,mat,12);
-    K.cylinder(sub,name+' shaft',x,b+h*.48,z,r*.86,r,h*.73,mat,8);
+    // Fixed-height plinth and capital. The timber continues through all five
+    // turned mouldings, including on shorter posts under the front awning.
+    const foot=b+.265,neck=b+h-.12;
+    K.cylinder(sub,name+' shaft',x,(foot+neck)/2,z,r*.86,r,neck-foot,mat,8);
     for(let j=0;j<5;j++)K.cylinder(sub,name+' carved band',x,b+h-.42+j*.07,z,r*(1.05+Math.sin(j/4*Math.PI)*.45),r*(1.05+Math.sin(j/4*Math.PI)*.45),.048,mat,8);
     K.box(sub,name+' capital',x,b+h-.07,z,r*3,.14,r*3,mat);
     K.blocker(x,z,r*2.2,r*2.2,b,b+h);return sub;
@@ -140,18 +148,56 @@ vGrimePos=(modelMatrix*grimeP).xyz;`);
     for(let i=0;i<=count;i++){const t=i/count;K.box(sub,name+' baluster',x1+(x2-x1)*t,b+h/2,z1+(z2-z1)*t,.043,h,.043,mat);}
     K.blocker((x1+x2)/2,(z1+z2)/2,Math.max(.08,Math.abs(x2-x1)),Math.max(.08,Math.abs(z2-z1)),b,b+h);return sub;
   };
-  function roof(g,name,x,z,w,d,eave,rise,mat,hip){
+  // Run each pan straight down its own pitch. Measuring along the face
+  // preserves the course spacing across hips with different slopes.
+  K.tileUV=(geom,eave=0)=>{
+    const {position:p,normal:n}=geom.attributes;
+    const uv=new THREE.BufferAttribute(new Float32Array(p.count*2),2);
+    for(let i=0;i<p.count;i++){
+      const nx=n.getX(i),nz=n.getZ(i),slope=Math.hypot(nx,nz);
+      const along=Math.abs(nx)>Math.abs(nz)?p.getZ(i):p.getX(i);
+      // The vertical infill of a closed gable gets a quiet dark clay swatch.
+      if(n.getY(i)<.001||slope<.001)uv.setXY(i,.023,.042);
+      else uv.setXY(i,along/(12*.25),(p.getY(i)-eave)/(slope*12*.34));
+    }
+    geom.setAttribute('uv',uv);
+    return geom;
+  };
+  // Half-round covering rolls the joint over at the ridge and each hip.
+  // The lower part of the round sits inside the two adjoining roof faces.
+  K.tileRidge=(g,name,a,b,mat='tile')=>{
+    const start=new THREE.Vector3(...a),delta=new THREE.Vector3(...b).sub(start);
+    const length=delta.length(),geom=new THREE.CylinderGeometry(.109,.109,length,10);
+    const {position:p,uv}=geom.attributes;
+    for(let i=0;i<p.count;i++){
+      uv.setXY(i,.0417+p.getX(i)*.09,(p.getY(i)+length/2)/(12*.34));
+    }
+    const m=finish(g,geom,mat,name);
+    m.position.copy(start).addScaledVector(delta,.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());
+    return m;
+  };
+  function roof(g,name,x,z,w,d,eave,rise,mat,hip,caps=true){
     const sub=new THREE.Group();sub.name=name;g.add(sub);const p=[[-w/2,0,-d/2],[w/2,0,-d/2],[w/2,0,d/2],[-w/2,0,d/2]];let faces;
     if(!hip||w>=d){const inset=hip?Math.min(d*.45,w*.4):0;p.push([-w/2+inset,rise,0],[w/2-inset,rise,0]);faces=[[0,4,5],[0,5,1],[1,5,2],[2,5,4],[2,4,3],[3,4,0]];}
     else{const inset=Math.min(w*.45,d*.4);p.push([0,rise,-d/2+inset],[0,rise,d/2-inset]);faces=[[0,4,1],[1,4,5],[1,5,2],[2,5,3],[3,5,4],[3,4,0]];}
     const pos=[],uv=[];for(const face of faces)for(const i of face){const v=p[i];pos.push(v[0],v[1],v[2]);uv.push(v[0]*.36,v[2]*.36);}
     const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geom.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geom.computeVertexNormals();
-    const material=resolve(mat).clone();material.side=THREE.DoubleSide;const m=finish(sub,geom,material,name+' tiles',x,eave,z);
+    const material=resolve(mat).clone(),tiled=material.map===M.tile.map;
+    if(tiled)K.tileUV(geom);
+    material.side=THREE.DoubleSide;finish(sub,geom,material,name+' tiles',x,eave,z);
     for(let i=0;i<4;i++){const a=p[i],b=p[(i+1)%4];K.beam(sub,name+' fascia',[x+a[0],eave-.08,z+a[2]],[x+b[0],eave-.08,z+b[2]],.15,'wood',.12);}
-    K.beam(sub,name+' ridge',[x+p[4][0],eave+rise+.025,z+p[4][2]],[x+p[5][0],eave+rise+.025,z+p[5][2]],.15,mat,.17);
+    const ridgeA=[x+p[4][0],eave+rise+.025,z+p[4][2]],ridgeB=[x+p[5][0],eave+rise+.025,z+p[5][2]];
+    if(tiled){
+      K.tileRidge(sub,name+' ridge',ridgeA,ridgeB,mat);
+      if(hip&&caps)for(let i=0;i<4;i++){
+        const end=w>=d?(i===0||i===3):(i<2);
+        K.tileRidge(sub,name+' hip ridge',[x+p[i][0],eave+.021,z+p[i][2]],end?ridgeA:ridgeB,mat);
+      }
+    }else K.beam(sub,name+' ridge',ridgeA,ridgeB,.15,mat,.17);
     K.roofs.push(sub);return sub;
   }
-  K.hipRoof=(g,n,x,z,w,d,e,r,m='tile')=>roof(g,n,x,z,w,d,e,r,m,true);
+  K.hipRoof=(g,n,x,z,w,d,e,r,m='tile',caps=true)=>roof(g,n,x,z,w,d,e,r,m,true,caps);
   K.gableRoof=(g,n,x,z,w,d,e,r,m='tile')=>roof(g,n,x,z,w,d,e,r,m,false);
   return K;
 }

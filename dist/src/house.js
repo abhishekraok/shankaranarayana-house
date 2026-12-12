@@ -1014,7 +1014,7 @@ export function buildHouse(K) {
 
   // Posts and exposed timber run continuously around the inner verandas.
   for(const x of [-6.4,-3.8,-1.55,1.55,5.6,8.7]) {
-    const column=K.column(g,'Front veranda slender outer column',x,-.88,F,2.45,.145,verandaTimber);
+    const column=K.column(g,'Front veranda slender outer column',x,-.88,F,2.28,.145,verandaTimber);
     // Keep the timber feet behind the plinth face so they do not break through its plaster.
     for(const part of column.children)
       if(part.name.endsWith(' foot')||part.name.endsWith(' base'))part.scale.z=.84;
@@ -1072,7 +1072,9 @@ export function buildHouse(K) {
   // 14.31.01 / 14.31.14: the east veranda has the same carved timber posts, just inside the blue railing.
   for(const z of [8.4,11.6])courtyardPost(7.6,z);
   for(const x of [-6.1,-1.8,2.8,7.2])courtyardPost(x,14.7);
-  b('Front timber crossbeam',1.15,2.885,-.88,15.65,.21,.24,verandaTimber);
+  // One wall plate, centred on the posts. Its upper edge bears on the
+  // rafters and stays below the tile plane even at the outside corner.
+  b('Front timber crossbeam',.70,2.80,-.88,17,.20,.22,verandaTimber);
   b('Inner front crossbeam',-.5,3.51,5.7,16.6,.23,.27,'wood');
   b('West veranda crossbeam',-8.5,3.51,10.25,.24,.25,9.3,'wood');
   b('East veranda crossbeam',7.6,3.51,10.25,.24,.25,9.3,'wood'); // on the east posts
@@ -1581,21 +1583,21 @@ export function buildHouse(K) {
   // Repaired family VCD 0:26: the bulb is bright but the warm light on the tiers
   // falls off quickly. Keep the point source at the bulb as the altar deepens.
   const shrineLight=new THREE.PointLight(0xffd4a5,.90,2.8,2);shrineLight.position.set(0,-.035,-.025);lamp.add(shrineLight);
-  const shrineRoof=K.hipRoof(g,'Small shrine tiled roof',0,8.0,4.9,4.95,3.64,1.0);
+  const shrineRoof=K.hipRoof(g,'Small shrine tiled roof',0,8.0,4.9,4.95,3.64,1.0,'tile',false);
   // IMG_20130720_182845: the entrance end is an open gable, with
   // exposed tile backs above a heavy tie beam and a faded painted plaster band.
   // Keep the rear hip and the dark lining seen from inside the God room.
   const shrineRoofTiles=shrineRoof.children.find(o=>o.name==='Small shrine tiled roof tiles');
   // 14.44.14 / 14.46.10: no tiled skirt runs round the tall walls. The low roof keeps its eaves only over
   // the porch (in front of local z -1.10); behind that it is the room's ceiling, clipped inside the walls.
-  const roofPositions=[],roofUvs=[];
+  const roofPositions=[];
   for(const s of [1,-1]){
     const E=[[s*2.45,0,-2.475],[0,1,-2.475],[0,1,-1.10],[s*2.45,0,-1.10]],Q=[[s*1.94,.208,-1.10],[0,1,-1.10],[0,1,.27],[s*1.811,.261,1.90],[s*1.94,.208,1.90]];
     const tris=[[E[0],E[1],E[2]],[E[0],E[2],E[3]],[Q[0],Q[1],Q[2]],[Q[0],Q[2],Q[3]],[Q[0],Q[3],Q[4]]];
-    for(const t of tris)for(const v of s>0?t:[t[0],t[2],t[1]]){roofPositions.push(...v);roofUvs.push(v[0]*.36,v[2]*.36);}
+    for(const t of tris)for(const v of s>0?t:[t[0],t[2],t[1]])roofPositions.push(...v);
   }
-  for(const v of [[1.811,.261,1.90],[0,1,.27],[-1.811,.261,1.90]]){roofPositions.push(...v);roofUvs.push(v[0]*.36,v[2]*.36);}
-  const openGable=new THREE.BufferGeometry();openGable.setAttribute('position',new THREE.Float32BufferAttribute(roofPositions,3));openGable.setAttribute('uv',new THREE.Float32BufferAttribute(roofUvs,2));openGable.computeVertexNormals();
+  for(const v of [[1.811,.261,1.90],[0,1,.27],[-1.811,.261,1.90]])roofPositions.push(...v);
+  const openGable=new THREE.BufferGeometry();openGable.setAttribute('position',new THREE.Float32BufferAttribute(roofPositions,3));openGable.computeVertexNormals();K.tileUV(openGable);
   shrineRoofTiles.geometry.dispose();
   shrineRoofTiles.geometry=openGable;
   for(const f of shrineRoof.children.filter(o=>o.name==='Small shrine tiled roof fascia').slice(1)){shrineRoof.remove(f);f.geometry.dispose();}
@@ -1603,7 +1605,7 @@ export function buildHouse(K) {
   // The original short hip ridge no longer matches the open front gable.
   const oldRidge=shrineRoof.children.find(o=>o.name==='Small shrine tiled roof ridge');
   if(oldRidge){shrineRoof.remove(oldRidge);oldRidge.geometry.dispose();}
-  K.beam(shrineRoof,'Small shrine tiled roof ridge',[0,4.665,5.525],[0,4.665,8.27],.15,'tile',.17);
+  K.tileRidge(shrineRoof,'Small shrine tiled roof ridge',[0,4.665,5.525],[0,4.665,8.27]);
   const roofLiningMaterial=shrineTimber.clone();roofLiningMaterial.side=THREE.DoubleSide;
   const roofLining=new THREE.Mesh(openGable,roofLiningMaterial);
   roofLining.name='God room dark timber roof lining';roofLining.position.copy(shrineRoofTiles.position);roofLining.position.y-=.055;shrineRoof.add(roofLining);
@@ -2168,39 +2170,96 @@ export function buildHouse(K) {
   // Actual overlapping, rippled courses give the front slopes a tiled silhouette.
   const tilePositions=[],tileUvs=[],tileIndices=[];
   for(let j=0;j<=3;j++)for(let i=0;i<=8;i++){
-    const x=(i/8-.5)*.255,z=(j/3-.5)*.40;
+    const x=(i/8-.5)*.25,z=(j/3-.5)*.40;
     tilePositions.push(x,.012*Math.cos(i/8*Math.PI*4)+(j===0?.016:0),z);tileUvs.push(i/8,j/3);
     if(i<8&&j<3){const a=j*9+i;tileIndices.push(a,a+9,a+1,a+1,a+9,a+10);}
   }
-  const tileGeometry=new THREE.BufferGeometry();tileGeometry.setAttribute('position',new THREE.Float32BufferAttribute(tilePositions,3));tileGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(tileUvs,2));tileGeometry.setIndex(tileIndices);tileGeometry.computeVertexNormals();
-  const tileColors=['#675d62','#695f63','#635a5e','#6a6064','#665d61','#685e63']; // 15.23.35 (108,97,108): weathered grey-mauve in the afternoon shade
+  // A folded toe closes the underside at the drip edge. Tile sides meet on
+  // the high ribs, so water channels remain continuous from ridge to eave.
+  for(let i=0;i<=8;i++){
+    tilePositions.push(tilePositions[3*i],tilePositions[3*i+1]-.020,-.20);
+    tileUvs.push(i/8,.02);
+    if(i<8)tileIndices.push(i,i+1,36+i,36+i,i+1,37+i);
+  }
+  const tileGeometry=new THREE.BufferGeometry();
+  tileGeometry.setAttribute('position',new THREE.Float32BufferAttribute(tilePositions,3));
+  tileGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(tileUvs,2));
+  tileGeometry.setIndex(tileIndices);tileGeometry.computeVertexNormals();
+  const tileSurface=K.weatheredMap(80192,(u,v,n,g)=>{
+    const wear=n(8,5)*6+n(26,13)*8+g*11;
+    const l=224+wear+10*Math.cos(4*Math.PI*u)-63*Math.max(0,1-4.3*v)+17*Math.max(0,14*v-13);
+    return [l+2,l,l];
+  },128,192);
   const tilesOnSlope=(parent,name,rows)=>{
-    const mesh=new THREE.InstancedMesh(tileGeometry,new THREE.MeshStandardMaterial({name:'house roof courses '+name.split(' ')[1],roughness:.98,side:THREE.DoubleSide}),rows.length),pose=new THREE.Object3D();
-    rows.forEach((r,i)=>{pose.position.set(r.x,r.y+.025,r.z);pose.rotation.set(-r.angle,0,0);pose.scale.set(1,1,1);pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);mesh.setColorAt(i,new THREE.Color(tileColors[(i*13+Math.floor(i/11))%tileColors.length]).multiplyScalar(name.includes('lower-')?.66:.88));});
+    const lower=name.includes('lower-');
+    const mesh=new THREE.InstancedMesh(tileGeometry,new THREE.MeshStandardMaterial({
+      name:'house roof courses '+name.split(' ')[1],map:tileSurface,roughness:.98,side:THREE.DoubleSide
+    }),rows.length);
+    const pose=new THREE.Object3D(),color=new THREE.Color();
+    let seed=51411;
+    rows.forEach((r,i)=>{
+      pose.position.set(r.x,r.y+.025,r.z);pose.rotation.x=-r.angle;
+      pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);
+      // Blue-grey clay, sun-bleached and stained in patches (15.23.35, 15.28.36).
+      // A fresh seed per slope keeps the wear independent of the row lengths.
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const wear=Math.sin(2.1*r.x+1.25*r.z)*.067+Math.sin(.8*r.x-3.8*r.z)*.078;
+      color.set(lower?'#736363':'#74676c').multiplyScalar((lower?.80:.96)+wear+(seed/4294967296-.5)*.33);
+      mesh.setColorAt(i,color);
+    });
     mesh.name=name;mesh.castShadow=true;mesh.receiveShadow=true;mesh.computeBoundingSphere();parent.add(mesh);
   };
-  const upperTileRows=[];
-  for(let z=2.85-atticHalfD+.03;z<2.78;z+=.22){const t=(z-2.85+atticHalfD)/atticHalfD,edge=atticHalfW-atticHalfD*.9*t;for(let x=-edge+.13;x<edge;x+=.25)upperTileRows.push({x,y:atticEave+atticRise*t,z,angle:Math.atan2(atticRise,atticHalfD)});}
+  function hipCourses(cx,ridgeZ,eave,rise,halfW,halfD){
+    const rows=[],length=Math.hypot(halfD,rise),angle=Math.atan2(rise,halfD);
+    const count=Math.max(2,Math.round(length/.34));
+    for(let row=0;row<count;row++){
+      const s=.127+row*(length-.315)/(count-1),t=s/length;
+      const edge=halfW-halfD*.9*(s+.19)/length;
+      // Trim on a fixed grid at the hips. Starting each row at the cut
+      // edge shifted the channels sideways on every course.
+      for(let x=.125;x+.087<edge;x+=.25)for(const sign of [-1,1]){
+        rows.push({x:cx+x*sign,y:eave+rise*t,z:ridgeZ-halfD*(1-t),angle});
+      }
+    }
+    return rows;
+  }
+  const upperTileRows=hipCourses(0,2.85,atticEave,atticRise,atticHalfW,atticHalfD);
   tilesOnSlope(frontRoof,'Overlapping upper-front Mangalore tile courses',upperTileRows);
   // The front porch is a single slope, rising from the outer posts to the wall.
   const porchRoof=new THREE.Group();porchRoof.name='Front veranda sloping tiled awning';g.add(porchRoof);K.roofs.push(porchRoof);
   const porchGeometry=new THREE.BufferGeometry();
-  const porchVertices=[],porchUvs=[];
-  // 15.22.40 (the Ritz as a 1.62 m ruler) and 15.28.36: a deep, steep awning whose eave
-  // hangs about 2.35 m above the lane, rising some 1.4 m to meet the wall under the lattice.
-  const porchEndX=9.2,porchEaveZ=-1.8,porchHeight=z=>z<.5?2.35+(z-porchEaveZ)*1.4/(.5-porchEaveZ):3.75+(z-.5)*.23/1.58;
-  // The awning stops inside the balcony slab (z .5). Its old shallow upper run to the wall (y 3.75-3.98) rose through the
-  // upper floor (3.85): tiles, rafters and dry grass stood along the foot of the wall on the balcony and inside the upper rooms.
-  for(const [za,zb] of [[porchEaveZ,.5]])for(const [x,z] of [[-7.8,za],[porchEndX,zb],[porchEndX,za],[-7.8,za],[-7.8,zb],[porchEndX,zb]]){ /* wound so the normals point up (the game shades by them) */porchVertices.push(x,porchHeight(z),z);porchUvs.push(x*.38,z*.38);}
+  // 15.22.40 and 15.28.36. The tiles rise from the low front eave into
+  // the very edge of the balcony slab. Burying the head half a metre into
+  // the balcony made the pitch too shallow to clear the posts and walls.
+  const porchEndX=9.2,porchEaveZ=-1.8,porchWallZ=.12;
+  const porchAngle=Math.atan2(1.39,porchWallZ-porchEaveZ);
+  const porchHeight=z=>2.35+(z-porchEaveZ)*Math.tan(porchAngle);
+  const porchVertices=[];
+  for(const [x,z] of [[-7.8,porchEaveZ],[porchEndX,porchWallZ],[porchEndX,porchEaveZ],
+                      [-7.8,porchEaveZ],[-7.8,porchWallZ],[porchEndX,porchWallZ]]){
+    porchVertices.push(x,porchHeight(z),z);
+  }
   porchGeometry.setAttribute('position',new THREE.Float32BufferAttribute(porchVertices,3));
-  porchGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(porchUvs,2));porchGeometry.computeVertexNormals();
+  porchGeometry.computeVertexNormals();
+  K.tileUV(porchGeometry,2.35);
   const porchMaterial=mat('tile').clone();porchMaterial.side=THREE.DoubleSide;
   const porchTiles=new THREE.Mesh(porchGeometry,porchMaterial);porchTiles.name='Entrance veranda roof tiles';porchTiles.castShadow=true;porchTiles.receiveShadow=true;porchRoof.add(porchTiles);
-  K.beam(porchRoof,'Entrance porch outer fascia',[-7.8,2.30,porchEaveZ],[porchEndX,2.30,porchEaveZ],.16,verandaTimber,.14);
-  K.beam(porchRoof,'Entrance porch wall plate on the posts',[-7.8,2.67,-1.25],[porchEndX,2.67,-1.25],.14,verandaTimber,.12);
-  for(let x=-7.6;x<porchEndX;x+=.50)for(const [za,zb] of [[porchEaveZ,.5]])K.beam(porchRoof,'Entrance veranda exposed sloping rafter',[x,porchHeight(za)-.085,za],[x,porchHeight(zb)-.085,zb],.075,verandaTimber,.12);
+  // Mitre the top of the fascia to the slope so no line of daylight
+  // appears above the board when the weathered edge is seen from the lane.
+  const fascia=K.box(porchRoof,'Entrance porch outer fascia',.7,2.266,porchEaveZ+.06,17,.17,.12,verandaTimber);
+  const fp=fascia.geometry.attributes.position;
+  for(let i=0;i<fp.count;i++)if(fp.getY(i)>0)fp.setY(i,fp.getY(i)+(fp.getZ(i)+.06)*Math.tan(porchAngle));
+  fascia.geometry.computeVertexNormals();
+  for(let x=-7.6;x<porchEndX;x+=.50){
+    K.beam(porchRoof,'Entrance veranda exposed sloping rafter',
+      [x,porchHeight(porchEaveZ+.08)-.085,porchEaveZ+.08],[x,porchHeight(porchWallZ)-.085,porchWallZ],.075,verandaTimber,.12);
+  }
   const porchTileRows=[];
-  for(let z=porchEaveZ+.03;z<.3;z+=.32)for(let x=-7.69;x<porchEndX;x+=.25)porchTileRows.push({x,y:porchHeight(z),z,angle:z<.5?Math.atan2(1.4,.5-porchEaveZ):Math.atan2(.23,1.58)});
+  const porchLength=Math.hypot(1.39,porchWallZ-porchEaveZ);
+  for(let row=0;row<7;row++){
+    const z=porchEaveZ+(.135+row*(porchLength-.325)/6)*Math.cos(porchAngle);
+    for(let x=-7.675;x<porchEndX;x+=.25)porchTileRows.push({x,y:porchHeight(z),z,angle:porchAngle});
+  }
   tilesOnSlope(porchRoof,'Overlapping lower-veranda Mangalore tile courses',porchTileRows);
   // A dark timber soffit conceals the red underside of the upper balcony slab.
   K.box(porchRoof,'Veranda timber ceiling underside',0,3.59,1.05,11.35,.035,2.04,verandaTimber);
@@ -2225,7 +2284,7 @@ export function buildHouse(K) {
        const a=u*8-col,b=v*3-row;
        const ripple=.012*((1-a)*Math.cos(col*Math.PI/2)+a*Math.cos((col+1)*Math.PI/2));
        const h=ripple+(row===0?.016*(1-b):0),tz=(v-.5)*.40;
-       const x=tile.x+(u-.5)*.255,z=tile.z+Math.cos(tile.angle)*tz-Math.sin(tile.angle)*h;
+       const x=tile.x+(u-.5)*.25,z=tile.z+Math.cos(tile.angle)*tz-Math.sin(tile.angle)*h;
        const y=tile.y+.025+Math.sin(tile.angle)*tz+Math.cos(tile.angle)*h;
        const angle=random()*Math.PI*2,length=.068+random()*.174,width=.006+random()*.005;
        const lift=.024+random()*.072,bend=(random()-.5)*.11;
@@ -2256,11 +2315,7 @@ export function buildHouse(K) {
   const rearRoof=K.hipRoof(g,'Rear veranda tiled roof',-.50,16.38,18.2,4.25,3.64,1.05);
   // 14.46.04 / 14.48.11: overlapping worn courses and dry grass on the
   // courtyard-facing slope, rather than an unbroken printed roof plane.
-  const rearRows=[];
-  for(let z=14.27;z<16.35;z+=.22){
-    const t=(z-14.255)/2.125,edge=9.1-1.9125*t;
-    for(let x=-.5-edge+.13;x<-.5+edge-.13;x+=.25)rearRows.push({x,y:3.64+1.05*t,z,angle:Math.atan2(1.05,2.125)});
-  }
+  const rearRows=hipCourses(-.5,16.38,3.64,1.05,9.1,2.125);
   tilesOnSlope(rearRoof,'Overlapping rear courtyard tile courses',rearRows);
   let roofSeed=4419;
   const roofRand=()=>{roofSeed=(Math.imul(roofSeed,1664525)+1013904223)>>>0;return roofSeed/4294967296;};
@@ -2269,7 +2324,7 @@ export function buildHouse(K) {
     const z=14.32+roofRand()*1.92,t=(z-14.255)/2.125,edge=9.1-1.9125*t;
     const x=-.5+(roofRand()-.5)*(edge*2-.45);
     for(let j=0;j<7;j++){
-      const px=x+(roofRand()-.5)*.28,pz=z+(roofRand()-.5)*.09,py=3.64+1.05*(pz-14.255)/2.125+.045;
+      const px=x+(roofRand()-.5)*.28,pz=z+(roofRand()-.5)*.09,py=3.64+1.05*(pz-14.255)/2.125+.005;
       const angle=roofRand()*Math.PI*2,len=.065+roofRand()*.14,lean=.14+roofRand()*.23;
       const c=new THREE.Color(j%3?'#939079':'#6f795d');
       const point=u=>[px+Math.cos(angle)*lean*u,py+Math.sin(angle)*lean*u*1.05/2.125+len*Math.sin(u*Math.PI*.85),pz+Math.sin(angle)*lean*u];
@@ -2404,15 +2459,17 @@ export function buildHouse(K) {
   const wingHipInset=Math.min((wingEaveFar-wingEaveNear)*.45,(wingEaveX-9.28)*.4);
   {const xe=wingEaveX,zl=wingEaveNear,zr=wingEaveFar,eave=wingEaveY,ridge=wingRidgeY,inset=wingHipInset;
    const V={A:[9.28,eave,zl],A2:[11.975,eave,zl],B:[xe,eave,zl],C:[xe,eave,zr],D:[11.975,eave,zr],W:[11.975,ridge,wingCz],E:[xe-inset,ridge,wingCz],S1:[9.28,3.79,.175],S2:[11.975,3.79,.175]};
-   const pos=[],uv=[];for(const f of [['A2','B','E'],['A2','E','W'],['A','A2','S2'],['A','S2','S1'],['C','D','W'],['C','W','E'],['B','C','E']]){
+   const pos=[];for(const f of [['A2','B','E'],['A2','E','W'],['A','A2','S2'],['A','S2','S1'],['C','D','W'],['C','W','E'],['B','C','E']]){
      // Wind every face so its normal points up: the game shades by the true normal and showed this roof black.
      const [p0,p1,p2]=f.map(k=>V[k]),ny=(p1[2]-p0[2])*(p2[0]-p0[0])-(p1[0]-p0[0])*(p2[2]-p0[2]);
-     for(const k of ny<0?[f[0],f[2],f[1]]:f){pos.push(...V[k]);uv.push(V[k][0]*.36,V[k][2]*.36);}}
-   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.computeVertexNormals();
+     for(const k of ny<0?[f[0],f[2],f[1]]:f)pos.push(...V[k]);}
+   const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.computeVertexNormals();K.tileUV(geo,eave);
    const tiles=K.M.tile.clone();tiles.side=THREE.DoubleSide;
    const mesh=new THREE.Mesh(geo,tiles);mesh.name='Temple-side wing hipped tiled roof tiles';mesh.castShadow=mesh.receiveShadow=true;wingRoof.add(mesh);
    for(const [a,c] of [['A','B'],['B','C'],['C','D']])K.beam(wingRoof,'Temple-side wing hipped tiled roof fascia',[V[a][0],eave-.095,V[a][2]],[V[c][0],eave-.095,V[c][2]],.15,'wood',.12);
-   K.beam(wingRoof,'Temple-side wing hipped tiled roof ridge',[V.W[0],ridge+.025,V.W[2]],[V.E[0],ridge+.025,V.E[2]],.15,'tile',.17);}
+   const apex=[V.E[0],ridge+.025,V.E[2]];
+   K.tileRidge(wingRoof,'Temple-side wing hipped tiled roof ridge',[V.W[0],ridge+.025,V.W[2]],apex);
+   for(const [px,py,pz] of [V.B,V.C])K.tileRidge(wingRoof,'Temple-side wing tile hip cap',[px,py+.021,pz],apex);}
   // temple-towards-house.jpg: limewash over weathered laterite, with a closed plank door.
   {const faceX=wingX1+.012,doorZ=1.50;
    const wallMap=paintedMap(256,(c,n)=>{
@@ -2476,18 +2533,32 @@ export function buildHouse(K) {
    // The tarp crosses the tiles at the rear corner and hangs over an open timber frame.
    const tarpTint=new THREE.Color('#397f98'),wrinkled=new THREE.Color();
    const tarpaulin=new THREE.MeshStandardMaterial({roughness:.78,side:THREE.DoubleSide,vertexColors:true});
+   // Vertical envelope of the two pitches and the round cover at their
+   // intersection. The cloth rounds the roll before it falls over the eave.
+   const hipRun=Math.hypot(wingHipInset,wingEaveFar-wingCz);
+   const drapedHeight=(x,z)=>{
+     const dx=wingEaveX-x,dz=wingEaveFar-z,rise=wingRidgeY-wingEaveY;
+     const skin=wingEaveY+rise*Math.min(dx/wingHipInset,dz/(wingEaveFar-wingCz));
+     const along=(dx*wingHipInset+dz*(wingEaveFar-wingCz))/hipRun;
+     const across=(dx*(wingEaveFar-wingCz)-dz*wingHipInset)/hipRun;
+     const roll=wingEaveY+.021+along*rise/hipRun+.164-2.65*across*across;
+     return Math.max(skin+.031,roll);
+   };
    const clothPoint=(u,v)=>{
      const bow=Math.sin(u*Math.PI),ripples=.061*Math.sin(39*u+v*4)*Math.sin(v*Math.PI*.88)+
        .025*Math.sin(62*u-v*9)*(v*.68+.32);
      const top=wingEaveY+.036-.13*u+.07*Math.sin(u*Math.PI*1.22);
      const drop=1.13+.38*bow-.18*Math.cos(u*9.1);
-     const weight=1-THREE.MathUtils.smoothstep(v,0,.31);
      const corner=.68;
      const x=wingX1+.115+u*.45+.15*bow*v+ripples;
      const z=3.467+2.84*u+(v-.1)*.085*Math.sin(u*11+.6);
-     const edgeX=THREE.MathUtils.lerp(wingEaveX+.025,x,THREE.MathUtils.smoothstep(u,corner,1));
-     const edgeZ=THREE.MathUtils.lerp(z,Math.max(z,wingEaveFar+.026),THREE.MathUtils.smoothstep(u,.45,corner));
-     return [THREE.MathUtils.lerp(x,edgeX,weight),top-drop*v+.036*v*Math.sin(u*48),
+     const edgeX=THREE.MathUtils.lerp(wingEaveX+.16,x,THREE.MathUtils.smoothstep(u,corner,1));
+     const edgeZ=THREE.MathUtils.lerp(z,Math.max(z,wingEaveFar+.16),THREE.MathUtils.smoothstep(u,.45,corner));
+     const edgeY=Math.max(top,drapedHeight(edgeX,edgeZ));
+     const y=edgeY-drop*v+.036*v*Math.sin(u*48);
+     // Let the cloth turn inwards only after it clears the fascia below.
+     const weight=THREE.MathUtils.smoothstep(y,1.993,2.219);
+     return [THREE.MathUtils.lerp(x,edgeX,weight),y,
        THREE.MathUtils.lerp(z,edgeZ,weight)];
    };
    function tarpPanel(name,columns,rows,point,torn=false){
@@ -2514,18 +2585,16 @@ export function buildHouse(K) {
      const cloth=new THREE.Mesh(geo,tarpaulin);cloth.name=name;
      cloth.castShadow=cloth.receiveShadow=true;wingRoof.add(cloth);
    }
-   tarpPanel('Blue tarp with a hanging torn loop',34,20,clothPoint,true);
-   tarpPanel('Blue tarp draped over the last rows of tiles',25,13,(u,v)=>{
-     const roofY=(x,z)=>wingEaveY+(wingRidgeY-wingEaveY)*Math.min((wingEaveX-x)/wingHipInset,
-       (wingEaveFar-z)/(wingEaveFar-wingCz));
+   tarpPanel('Blue tarp with a hanging torn loop',52,24,clothPoint,true);
+   tarpPanel('Blue tarp draped over the last rows of tiles',52,26,(u,v)=>{
      const rootX=wingX1-.47-.17*Math.sin(u*Math.PI),rootZ=3.64+u*1.99;
-     const rootY=roofY(rootX,rootZ)+.022;
+     const rootY=drapedHeight(rootX,rootZ);
      const [endX,endY,endZ]=clothPoint(u,0);
      const crease=.028*Math.sin(28*u+v*5)*Math.sin(v*Math.PI);
      const x=THREE.MathUtils.lerp(rootX,endX,v);
      const z=THREE.MathUtils.lerp(rootZ,endZ,v)+.021*Math.sin(u*24)*Math.sin(v*Math.PI);
      const drape=THREE.MathUtils.lerp(rootY,endY,v)+crease;
-     const y=x<wingEaveX&&z<wingEaveFar?Math.max(drape,roofY(x,z)+.027+crease*.56):drape;
+     const y=Math.max(drape,drapedHeight(x,z)+crease*.56);
      return [x,y,z];
    });
    const frameX=wingX1+.42,frameZ=6.20,frameY=2.211;
