@@ -210,9 +210,27 @@ export function buildHouse(K) {
     const approach=courtSmooth(z,6.31,6.94)*(1-courtSmooth(z,13.80,14.38));
     const across=courtSmooth(Math.abs(z-10.8+variation),.54,.85);
     const westPath=courtSmooth(Math.abs(x+3.70+variation),.54,.87);
-    const eastPath=courtSmooth(Math.abs(x-4.1+variation),1.23,1.86);
+    // The 2011 east court (14.30.57, 14.44.09) is green between two
+    // trodden tracks. Keep the filmed path by the veranda, the walk by
+    // the stone posts and the crossing behind the shrine on exposed earth.
+    const meander=variation+.11*Math.sin(z*1.83)+.062*Math.sin(z*3.75);
+    const besidePosts=courtSmooth(Math.abs(x-3.95+meander),.28,.52);
+    const byRailing=courtSmooth(Math.abs(x-5.73+meander+.14*Math.sin(z*1.24)),.23,.50);
+    const eastPath=besidePosts*byRailing*courtSmooth(x,2.85,3.06);
     const crossing=courtSmooth(Math.abs(z-6.85),.31,.72);
-    let cover=approach*across*crossing*(x<-2.69?westPath:eastPath);
+    let cover=approach*crossing*(x<-2.69?westPath*across:eastPath);
+    if(Math.abs(x)<3.34&&z>12.1){
+      const rear=courtSmooth(13.84-z+variation,.23,.62)*courtSmooth(z,12.46,12.79);
+      const margin=1-courtSmooth(Math.abs(x)+variation,2.58,3.32);
+      cover=THREE.MathUtils.lerp(cover,rear,margin);
+    }else if(x>2.8){
+      cover*=courtSmooth(z+variation,x<3.85?8.22:7.24,x<3.85?8.47:7.98)*(1-courtSmooth(z+variation,12.76,13.48));
+      cover*=.34+.66*courtSmooth(Math.abs(z-11.14+.41*(x-5.2)+variation),.12,.46);
+      const posts=Math.min(Math.abs(z-9.9),Math.abs(z-12.4));
+      if(x<3.10&&posts<.16)cover=0;
+      if(x>3.60&&x<4.24)cover=0;
+    }
+    if(Math.abs(x)<4.12)cover*=1-courtSmooth(z+variation,13.14,13.54);
     if(x>-2.70&&x<2.70&&z<10.70)cover=0;
     if(x> -6.29&&x< -5.06&&z>6.47&&z<12.24)cover=0;
     return cover;
@@ -223,12 +241,15 @@ export function buildHouse(K) {
    const map=K.weatheredMap(140911,(u,v,noise,grain)=>{
      const x=-8.4+15.7*u,z=6+8.5*v;
      const broad=noise(17,11),flecks=noise(125,78),gravel=noise(204,136);
-     const cover=courtGrowth(x,z,noise(30,23)*.12);
-     const moss=cover*courtSmooth(.45+noise(43,29)*.48+broad*.35,.19,.83);
-     const wet=12*broad+9*flecks,grit=grain*7+Math.max(0,gravel-.44)*67;
-     return [landMix(128+wet,70+20*broad,moss)+grit,
-       landMix(89+wet,83+21*broad,moss)+grit,
-       landMix(71+wet,48+12*broad,moss)+grit*.81];
+     const cover=courtGrowth(x+noise(46,24)*.10,z+noise(37,25)*.13,noise(59,38)*.23);
+     const moss=THREE.MathUtils.clamp(cover*1.06+.12+noise(91,61)*.26+noise(61,44)*.20,0,1)*
+       courtSmooth(.61+noise(48,34)*.45+broad*.25+flecks*.16,.14,.74);
+     const runoff=courtSmooth(z+noise(18,11)*.22,11.7,13.26)*(1-courtSmooth(Math.abs(x)-noise(27,19)*.38,3.1,4.9));
+     const shade=THREE.MathUtils.clamp(1-.28*moss-.075*cover-.12*Math.max(0,broad)-.24*runoff,.51,1);
+     const wet=12*broad+9*flecks,grit=grain*7+Math.max(0,gravel-.65)*49;
+     return [landMix(111+wet,71+21*broad,moss)*shade+grit,
+       landMix(76+wet,104+24*broad,moss)*shade+grit,
+       landMix(59+wet,43+14*broad,moss)*shade+grit*.81];
    },768,416);
    const coverMat=new THREE.MeshStandardMaterial({name:'court weed cover',map,bumpMap:map,bumpScale:.012,roughness:.88});
    const soil=g.children.at(-1),sp=soil.geometry.attributes.position,sn=soil.geometry.attributes.normal,su=soil.geometry.attributes.uv;
@@ -376,8 +397,16 @@ export function buildHouse(K) {
   const rearScreenStart=-8.3,rearStackStart=3.55,rearScreenEnd=7.3;
   // 14.46.04 / 14.48.07 / 14.52.16: bleached slats stand on the mossy rear plinth. In the east bay
   // the VCD at 4:06–4:18 shows the stack itself forming the visible barrier. There is no passage through it.
-  {const slatWood=new THREE.MeshStandardMaterial({color:'#8a7870',roughness:.95}),slatDark=new THREE.MeshStandardMaterial({color:'#6e625c',roughness:.95}); // 14.46.04: about 126,109,104 in the light
-   const plinthDark=new THREE.MeshStandardMaterial({color:'#3d4136',roughness:1}),plinthMoss=new THREE.MeshStandardMaterial({color:'#56682f',roughness:1});
+  const slatMap=K.weatheredMap(143101,(u,v,n,g)=>{
+    const fibre=10*n(16,148)+5*n(7,63)+4*n(25,206);
+    const stain=13*n(5,11)+7*n(26,57)+g*4+fibre;
+    return [155+stain,138+stain,125+stain];
+  });
+  {const slatWood=new THREE.MeshStandardMaterial({map:slatMap,bumpMap:slatMap,bumpScale:.0017,roughness:.96});
+   slatWood.userData.worldAnchored=true;
+   const slatDark=slatWood.clone();slatDark.color.setRGB(.65,.68,.70);
+   const plinthDark=K.M.stone.clone();plinthDark.color.set('#b8ac92');
+   const plinthMoss=new THREE.MeshStandardMaterial({color:'#56682f',roughness:1});
    for(let row=0;row<15;row++){
       const board=b('Courtyard weathered horizontal timber board',(rearScreenStart+rearStackStart)/2,F+.07+row*.087,14.55+.014*Math.sin(row*1.7),rearStackStart-rearScreenStart,.080+.007*((row*7)%3),.035,row%4===2?slatDark:slatWood);
       board.rotation.z=.003*Math.sin(row*2.1);
@@ -391,10 +420,24 @@ export function buildHouse(K) {
   }
   // 14.30.57 / 14.31.01: a neat stack of pale round logs, about 1.3 m long and a metre high, stands on the
   // rear veranda west of the east window, behind the court's stone supports.
-  {const logWood=new THREE.MeshStandardMaterial({color:'#ad9a90',roughness:1});
+  {const logMap=K.weatheredMap(144419,(u,v,n,g)=>{
+     if(u<.5){
+       const r=Math.hypot(4*u-1,2*v-1)+.041*n(7,8);
+       const ring=Math.sin(77*r)*6+Math.sin(113*r)*3+g*4+7*n(44,44)-30*r*r;
+       return [180+ring,155+ring,131+ring];
+     }
+     const bark=12*n(109,9)+8*n(16,4)+9*n(68,28)+g*5;
+     return [134+bark,116+bark,99+bark];
+   });
+   const logWood=new THREE.MeshStandardMaterial({map:logMap,bumpMap:logMap,bumpScale:.0026,roughness:1});
    for(let row=0;row<8;row++)for(let k=0;k<4-row%2;k++){
-     const len=1.30+.08*Math.sin(row*2.3+k*1.7),log=K.cylinder(g,'Rear veranda stacked log',3.7+.04*Math.cos(row*1.9+k),F+.075+row*.132,15.38+k*.155+(row%2)*.0775,.07+.006*((row+k)%2),.075,len,logWood,10);
-     log.rotation.z=Math.PI/2;}
+     const len=1.30+.08*Math.sin(row*2.3+k*1.7),log=K.cylinder(g,'Rear veranda stacked log',3.7+.04*Math.cos(row*1.9+k),F+.078+row*.125,15.38+k*.155+(row%2)*.0775,.074+.003*((row+k)%2),.075,len,logWood,12);
+     const {normal,uv}=log.geometry.attributes;
+     for(let i=0;i<uv.count;i++){
+       const end=Math.abs(normal.getY(i))>.5;
+       uv.setXY(i,(end?.026:.509)+uv.getX(i)*(end?.448:.483),end?.07+uv.getY(i)*.86:uv.getY(i)+(row*3+k)*.31);
+     }
+     log.rotation.z=Math.PI/2;log.rotation.y=.018*Math.sin(row*7+k*2.2);}
    K.blocker(3.7,15.61,1.45,.66,F,F+1.1);}
   // Court entry steps match every deliberate veranda opening.
   for(const [x,z,w,d] of [[-8.2,10.8,.75,1.55]]) { // the court-front walkway is at ground level now: no step there
@@ -870,19 +913,25 @@ export function buildHouse(K) {
   // Narrow green woven border on the long white towel.
   b('Hanging towel green border',-8.52,1.72,9.39,.008,1.69,.025,new THREE.MeshStandardMaterial({color:0x55734a,roughness:1}));
   function storageSack(name,x,base,z,sx,sy,sz,color,clothMap=null,gathered=false,turn=z*2.3){
-    const geom=new THREE.SphereGeometry(1,18,14),pos=geom.attributes.position;
+    const geom=new THREE.SphereGeometry(1,28,22),pos=geom.attributes.position;
     for(let i=0;i<pos.count;i++){
       const y=pos.getY(i),a=Math.atan2(pos.getZ(i),pos.getX(i));
       const pinch=1-.22*Math.max(0,y),fold=1+.06*Math.sin(a*3+y*2+x)+.03*Math.sin(a*7+1);
       const sq=v=>Math.sign(v)*Math.pow(Math.abs(v),.62); // a filled sack lying down: squarer in plan and flatter on top than an egg
       const shoulder=Math.max(0,y);
-      const neck=gathered?1-.53*shoulder**2:1;
-      const crease=gathered?(.060*Math.sin(5*a+4*y)+.040*Math.cos(9*a-7*y))*(.6+.4*y):0;
-      const slump=gathered?(.22+.17*Math.sin(x*3))*shoulder**1.5:0;
-      pos.setXYZ(i,sq(pos.getX(i))*pinch*(fold+crease)*neck+slump,
-         Math.max(-.77,y>0?y*(gathered?1.07:.8):y),sq(pos.getZ(i))*pinch*(fold+crease)*neck);
+      // Tension gathers the canvas into deeper pleats near the tie. Let the
+      // bottom bulge under its own weight, especially on the bags lying flat.
+      const tie=gathered?Math.exp(-((y-.85)**2)/.0018):0;
+      const neck=gathered?(1-.49*shoulder**2)*(1-.74*tie):1;
+      const ripple=.048*Math.sin(8*a+5*y+x)+.035*Math.cos(13*a-4*y);
+      const crease=ripple*(.62+.36*y)+.05*Math.sin(19*y+2*a+x)*(1-y*y);
+      const slump=gathered?(.20+.18*Math.sin(x*3))*shoulder**1.5:0;
+      const radius=pinch*(fold+crease)*neck;
+      const rise=y>0?y*(gathered?1.07:.8):y;
+      pos.setXYZ(i,sq(pos.getX(i))*radius+slump,
+         Math.max(-.77,rise+.043*Math.sin(5*a+x+y)*(1-y*y)),sq(pos.getZ(i))*radius);
     }
-    geom.computeVertexNormals();const sack=new THREE.Mesh(geom,new THREE.MeshStandardMaterial({color,map:clothMap,roughness:1}));
+    geom.computeVertexNormals();const sack=new THREE.Mesh(geom,new THREE.MeshStandardMaterial({color,map:clothMap,bumpMap:clothMap,bumpScale:.0017,roughness:1}));
     sack.name=name;sack.scale.set(sx*.82,sy,sz*.82);sack.rotation.y=turn;sack.position.set(x,base+sy*.77,z);sack.castShadow=true;sack.receiveShadow=true;g.add(sack);return sack;
   }
   // 14.44.22: slumped cloth sacks heaped on the floor against the wall.
@@ -895,7 +944,8 @@ export function buildHouse(K) {
    const darkWood=new THREE.MeshStandardMaterial({name:'rear veranda board ends',color:'#65594d',roughness:1});
    const boardBase=bottom+footHeight,boardTop=boardBase+courseCount*courseHeight;
    const stackWidth=rearScreenEnd-rearStackStart,stackMid=(rearScreenEnd+rearStackStart)/2;
-   for(const x of [3.95,6.89])detail(x,bottom+footHeight/2,14.89,.30,footHeight,.53,darkWood);
+   const stackBack=15.09;
+   for(const x of [3.95,6.89])detail(x,bottom+footHeight/2,14.82,.30,footHeight,.49,darkWood);
    const plankGrain=paintedMap(256,(ctx,n)=>{
      ctx.fillStyle='#c0b3a2';ctx.fillRect(0,0,n,n);
      for(let i=0;i<145;i++){
@@ -919,18 +969,33 @@ export function buildHouse(K) {
    const plankMaterial=new THREE.MeshStandardMaterial({map:plankGrain,roughness:.96});
    const boardColours=['#aaa8a3','#8f7d74','#a7917d','#b3aaa1','#806d62','#a8a6a0'];
    const breaks=new Map([[2,.39],[5,.68],[8,.27],[10,.76]]),boards=[];
+   let below=[];
+   const boardEdge=([cx,y,,w,h,,tilt],x,side)=>y+(x-cx)*tilt+
+      h*(side*.5+.069*Math.sin(16*(x-cx)/w)+.035*Math.sin(34*(x-cx)/w));
    for(let row=0;row<courseCount;row++){
      const end=stackWidth+.061*Math.sin(row*2.13),start=.032*Math.sin(row*2.7);
      const joint=breaks.get(row),spans=joint?[[start,stackWidth*joint-.022],[stackWidth*joint+.025,end]]:[[start,end]];
-     const height=row===0||row===courseCount-1?courseHeight:.049+.015*Math.sin(row*2.9);
+     const height=row===0||row===courseCount-1?courseHeight:.049+.012*Math.sin(row*2.9);
+     const course=[];
      for(const [i,[a,e]] of spans.entries()){
-       const front=14.54+.053*Math.sin(row*2.34+i*.9),depth=15.24-front;
+       const front=14.54+.053*Math.sin(row*2.34+i*.9),depth=stackBack-front;
        const y=boardBase+(row+.5)*courseHeight+i*.009;
        const slope=row===0||row===courseCount-1?0:.008*Math.sin(row*2.15+i*.7);
-       boards.push([rearStackStart+(a+e)/2,y,front+depth/2,e-a,height,depth,slope,boardColours[(row+i*2)%boardColours.length]]);
+       course.push([rearStackStart+(a+e)/2,y,front+depth/2,e-a,height,depth,slope,boardColours[(row+i*2)%boardColours.length]]);
      }
-     if(row>0)for(const pad of [4.03,6.80])
-       detail(pad,boardBase+row*courseHeight,15.10,.14,.026,.19,darkWood);
+     // Timber spacers bear on the actual top of the warped boards, including
+     // either side of a split course. Leave the thin gaps visible from the court.
+     for(const board of course)for(const base of below){
+       const lo=Math.max(board[0]-board[3]/2,base[0]-base[3]/2);
+       const hi=Math.min(board[0]+board[3]/2,base[0]+base[3]/2);
+       if(hi-lo<.38)continue;
+       const inset=Math.min(.4,(hi-lo)*.22);
+       for(const x of [lo+inset,hi-inset]){
+         const y=boardEdge(base,x,1),top=boardEdge(board,x,-1);
+         if(top>y)detail(x,(top+y)/2,14.86,.11,top-y+.004,.37,darkWood);
+       }
+     }
+     boards.push(...course);below=course;
    }
    const timberStack=new THREE.InstancedMesh(plankGeometry,plankMaterial,boards.length);
    timberStack.name='Rear veranda irregular stored planks';g.add(timberStack);
@@ -940,9 +1005,9 @@ export function buildHouse(K) {
      timberStack.setMatrixAt(i,plankPose.matrix);timberStack.setColorAt(i,new THREE.Color(colour));
    });
    const sackCloth=paintedMap(128,(ctx,n)=>{
-     ctx.fillStyle='#e9e2d7';ctx.fillRect(0,0,n,n);
+     ctx.fillStyle='#f7f4ee';ctx.fillRect(0,0,n,n);
      for(let i=0;i<n;i++){
-       ctx.fillStyle=i%4===0?'#796b5229':'#a8997f13';ctx.fillRect(i,0,1,n);ctx.fillRect(0,i,n,1);
+       ctx.fillStyle=i%2===0?'#796b5218':'#a8997f0f';ctx.fillRect(i,0,1,n);ctx.fillRect(0,i,n,1);
      }
      for(let i=0;i<19;i++){
        const x=(i*37)%n,y=(i*53)%n,r=12+i%7;
@@ -955,25 +1020,43 @@ export function buildHouse(K) {
        ctx.bezierCurveTo(x-9,38,x+8,80,x,n);ctx.stroke();
      }
    },1);
-   for(const [x,z,lift,sx,sy,sz,color,gathered,turn,lean] of [
-     [3.91,14.94,0,.51,.15,.34,0x9c8464,false,.48,.10],[4.50,14.91,0,.53,.25,.37,0xa28a65,false,-.54,-.10],
-     [5.08,14.93,0,.28,.32,.28,0x82735b,true,.54,-.19],[5.59,14.98,0,.47,.15,.29,0x9f8a56,false,-.38,.07],
-     [5.95,15.07,0,.25,.35,.24,0xc4c4b9,true,.79,-.25],[6.37,15.03,0,.31,.25,.26,0xaaa99a,true,.09,.21],
-     [6.80,14.95,0,.25,.32,.29,0xa6a69a,true,-.03,.15],[4.48,15.03,.335,.37,.23,.28,0xc1c2b7,false,-.44,-.36],
+   // The film shows high bags at the ends. Keep a low saddle at the
+   // 14.44.14 sightline over the middle of this pile into the courtyard.
+   const underMat=[];
+   for(const [x,z,sx,sy,sz,color,gathered,turn,lean,onBag] of [
+     [3.927,14.84,.405,.198,.32,0xb39d7e,false,.18,.04],
+     [4.598,14.84,.365,.124,.30,0xc4a57b,false,-.12,-.05],
+     [5.103,14.90,.236,.283,.25,0xc8c2a8,true,.16,.17],
+     [5.574,14.888,.270,.172,.252,0xcbb159,false,-.13,-.10],
+     [6.044,14.904,.247,.39,.26,0xddded5,true,.37,-.11],
+     [6.49,14.875,.263,.299,.26,0xcec9be,true,.09,.18],
+     [7.006,14.82,.254,.36,.295,0xc3bda6,true,-.03,-.012],
+     [3.966,14.868,.369,.175,.303,0xcdcbbf,false,-.32,-.19,true],
    ]){
-     const sack=storageSack('Rear veranda sack on board stack',x,boardTop+lift,z,sx,sy,sz,color,sackCloth,gathered,turn);
-     sack.rotation.z=lean;sack.updateMatrix();
-     const bearing=new THREE.Box3().setFromObject(sack);
-     sack.position.y+=boardTop+lift-bearing.min.y;
+     const sack=storageSack('Rear veranda sack on board stack',x,boardTop,z,sx,sy,sz,color,sackCloth,gathered,turn);
+     // The tops slump, but the weight still flattens the base against
+     // the boards. The upper parcel compresses over its support.
+     const cloth=sack.geometry.attributes.position;
+     for(let i=0;i<cloth.count;i++){
+       const y=cloth.getY(i),u=cloth.getX(i);
+       const sag=onBag?.48*(u*u+cloth.getZ(i)**2):0;
+       cloth.setXY(i,u+(y+.77)*lean,y-sag);
+     }
+     sack.geometry.computeVertexNormals();
+     const bounds=new THREE.Box3().setFromObject(sack,true);
+     const base=onBag?new THREE.Box3().setFromObject(underMat[0],true).max.y-.050:
+       boardEdge(below[0],x,1);
+     sack.position.y+=base-bounds.min.y-.007;
+     if(x<5)underMat.push(sack);
    }
    // Loose stalks spill forward over the top course. The bent woven sheet rests across the two right-hand bags.
    const strawVertices=[],strawColours=[],strawTones=['#c8a975','#917746','#776139','#ae9457'].map(c=>new THREE.Color(c));
    for(let i=0;i<100;i++){
-     const x=5.97+.72*Math.sin(i*2.31),z=14.67+.13*Math.cos(i*1.33);
+     const x=5.93+.685*Math.sin(i*2.31),z=14.618+.094*Math.cos(i*1.33);
      const length=.24+.54*Math.abs(Math.sin(i*3.13+i*i*.018)),width=.006+i%5*.002;
      const angle=.44*Math.sin(i*1.9),dx=Math.cos(angle)*length/2,dz=Math.sin(angle)*length/2;
-     const y=boardTop+.017+.033*Math.abs(Math.sin(i*4.9));
-     const tip=(tipX,tipZ)=>[tipX,y-.13*Math.max(0,(14.64-tipZ)/.16),tipZ];
+     const y=boardTop+.014+.037*Math.abs(Math.sin(i*4.9));
+     const tip=(tipX,tipZ)=>[tipX,y-.076*Math.max(0,(14.55-tipZ)/.11),tipZ];
      const a=tip(x-dx,z-dz),b=tip(x+dx,z+dz),mid=[x,y+.018*Math.sin(i*.73),z];
      for(const [u,v] of [[a,mid],[mid,b]]){
        const side=p=>[p[0],p[1],p[2]+width];
@@ -999,22 +1082,40 @@ export function buildHouse(K) {
      }
      for(let x=0;x<n;x+=7)ctx.clearRect(x,0,4,3+x*7%11);
    },1);
-   const matGeometry=new THREE.PlaneGeometry(1.32,.65,18,10);matGeometry.rotateX(-Math.PI/2);
-   const matPoints=matGeometry.attributes.position;
+   // Drape the split mat over the actual sacks. A loose sheet bridges
+   // hollows but hangs steeply once it clears its last point of support.
+   const matGeometry=new THREE.PlaneGeometry(.97,.66,22,14);matGeometry.rotateX(-Math.PI/2);
+   const matPoints=matGeometry.attributes.position,matX=4.086,matZ=14.855;
+   const drop=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0),0,2);
+   for(const sack of underMat)sack.updateMatrixWorld();
+   const bearing=[];
    for(let i=0;i<matPoints.count;i++){
-     const x=matPoints.getX(i),z=matPoints.getZ(i),looseEdge=Math.max(0,-x-.19)/.47;
-     matPoints.setXYZ(i,x,.06*x-.31*looseEdge**2-.16*(.325-z)**2+.021*Math.sin(x*13+z*9),z+.035*Math.sin(x*36));
+     const x=matPoints.getX(i),z=matPoints.getZ(i)+.024*Math.sin(x*36);
+     drop.ray.origin.set(x+matX,boardTop+1,z+matZ);
+     const hit=drop.intersectObjects(underMat,false)[0];
+     if(hit)bearing.push(hit.point);
+     matPoints.setXYZ(i,x,0,z);
+   }
+   for(let i=0;i<matPoints.count;i++){
+     const x=matPoints.getX(i),z=matPoints.getZ(i);
+     let y=boardTop+.025;
+     for(const p of bearing){
+       const d2=(p.x-x-matX)**2+(p.z-z-matZ)**2;
+       y=Math.max(y,p.y+.011-1.85*(Math.sqrt(d2+.016)-.1265));
+     }
+     matPoints.setY(i,y-boardTop+.006*Math.sin(x*24+z*16));
    }
    matGeometry.computeVertexNormals();
    const wovenMat=new THREE.Mesh(matGeometry,new THREE.MeshStandardMaterial({map:weave,alphaTest:.32,roughness:1,side:THREE.DoubleSide}));
-   wovenMat.name='Rear veranda broken woven mat';wovenMat.position.set(4.36,boardTop+.70,15.04);g.add(wovenMat);
-   K.blocker(stackMid,14.89,stackWidth,.71,bottom,boardTop+.80);
+   wovenMat.name='Rear veranda broken woven mat';wovenMat.position.set(matX,boardTop,matZ);
+   wovenMat.castShadow=wovenMat.receiveShadow=true;g.add(wovenMat);
+   K.blocker(stackMid,(14.47+stackBack)/2,stackWidth,stackBack-14.47,bottom,boardTop+.80);
    // VCD 4:14: the hose crosses the loose straw and its wide loop falls past the bottom plank.
    const hoseCurve=new THREE.CatmullRomCurve3([
-     [5.43,boardTop+.047,14.74],[5.61,boardTop+.045,14.66],[5.88,boardTop+.049,14.55],[6.06,boardTop+.029,14.46],
+     [5.27,boardTop+.027,14.72],[5.50,boardTop+.053,14.616],[5.871,boardTop+.061,14.55],[6.06,boardTop+.041,14.46],
      [6.15,1.36,14.405],[6.31,1.21,14.408],[6.38,1.01,14.412],[6.33,.81,14.415],
      [6.16,.67,14.419],[5.92,.63,14.423],[5.69,.73,14.425],[5.55,.92,14.420],
-     [5.58,1.16,14.417],[5.67,1.39,14.424],[5.76,boardTop+.031,14.54],[5.66,boardTop+.028,14.72],
+     [5.58,1.16,14.417],[5.67,1.39,14.424],[5.7,boardTop+.012,14.485],[5.878,boardTop+.042,14.657],
    ].map(point=>new THREE.Vector3(...point)));
    const hose=new THREE.Mesh(new THREE.TubeGeometry(hoseCurve,46,.0145,6,false),new THREE.MeshStandardMaterial({color:'#4b674a',roughness:.9}));
    hose.name='Rear veranda hose over stored boards';g.add(hose);
@@ -1117,16 +1218,16 @@ export function buildHouse(K) {
   const shrineTread=shrineOxide.clone();shrineTread.color.setRGB(.59,.73,.77);shrineTread.roughness=.72;
   const shrineNosing=.06;
   function godRoomStep(z,top){
-    floor('God room red stair tread',0,z,1.82,.36,top,shrineOxide,shrineNosing);
+    floor('God room red stair tread',0,z,1.80,.36,top,shrineOxide,shrineNosing);
     g.children.at(-1).material=[shrineOxide,shrineOxide,shrineTread,shrineOxide,shrineOxide,shrineOxide];
   }
-  floor('Shrine raised floor',0,8.48,4.15,3.24,shrineFloor,'red',.63);
+  floor('Shrine raised floor',0,8.565,4.15,3.07,shrineFloor,'red',.63);
   for(let i=0;i<3;i++){
     const z=5.68+i*.36,top=F+(i+1)*.21;
     b('God room pale stair riser',0,(F+top-shrineNosing)/2,z+.18,1.78,top-F-shrineNosing,.36,shrineRiser);
     godRoomStep(z+.18,top);
   }
-  floor('God room threshold',0,6.84,1.84,.24,shrineFloor,shrineOxide,.08);
+  floor('God room threshold',0,6.895,1.80,.27,shrineFloor,shrineOxide,.63);
   // The grey pocket now runs across the God room front at .075: one more step up to the
   // old stair foot. (The cheeks and the platform masonry are carried down to it below.)
   const stairBaseTop=.235;
@@ -1263,6 +1364,16 @@ export function buildHouse(K) {
   // into the oxide farther down the wall.
   border.strokeStyle='#92685b';border.fillStyle='#92685b';border.lineWidth=2;
   for(let x=0;x<512;x+=64){border.beginPath();border.moveTo(x,56);border.lineTo(x+32,8);border.lineTo(x+64,56);border.stroke();for(let k=0;k<6;k++){const a=k*Math.PI/3;border.beginPath();border.ellipse(x+32+Math.cos(a)*9,35+Math.sin(a)*9,7,3,a,0,Math.PI*2);border.fill();}}
+  // Powdery oxide and losses in the white paint break up the stencil.
+  for(let i=0;i<2300;i++){
+    const x=i*137%512,y=(i*i*29+13*i)%67;
+    border.fillStyle=i%3?'#57393344':'#deac8544';
+    border.fillRect(x,y,.36+i%4,.48+i%2);
+  }
+  const bandShade=border.createLinearGradient(0,0,0,64);
+  bandShade.addColorStop(0,'#38241775');bandShade.addColorStop(.21,'#7149360e');
+  bandShade.addColorStop(.79,'#71493600');bandShade.addColorStop(1,'#39251d77');
+  border.fillStyle=bandShade;border.fillRect(0,0,512,64);
   const borderMap=new THREE.CanvasTexture(borderCanvas);borderMap.colorSpace=THREE.SRGBColorSpace;
   borderMap.wrapS=THREE.RepeatWrapping;borderMap.anisotropy=8;
   const bandMat=new THREE.MeshStandardMaterial({map:borderMap,roughness:1});
@@ -1329,7 +1440,12 @@ export function buildHouse(K) {
   const moss=K.M.plaster.clone();moss.color.set('#4f5839');
   // 14.44.09/14, 14.44.19, 14.44.48, 14.30.57: rough freestanding stone uprights and a
   // rounded pole follow the God room's east side, along the planted strip toward the east veranda.
-  const roughSupport=new THREE.MeshStandardMaterial({map:graniteMap,color:'#a39c9f',roughness:1,flatShading:true}); // 14.44.09 / 14.30.57: pale lichened granite, split not sawn
+  const splitGranite=K.weatheredMap(144409,(u,v,n,g)=>{
+    const lichen=courtSmooth(.45*n(9,12)+.33*n(61,42)+.26*g,.19,.57);
+    const tone=16*n(8,5)+16*n(39,28)+18*n(171,213)+13*g;
+    return [103+tone+43*lichen,95+tone+60*lichen,88+tone+41*lichen];
+  });
+  const roughSupport=new THREE.MeshStandardMaterial({map:splitGranite,bumpMap:splitGranite,bumpScale:.0025,roughness:1,flatShading:true}); // 14.44.09 / 14.30.57: pale lichened granite, split not sawn
   // At 4:27 the camera passes beneath this member. It has a dark, mottled
   // surface with small pale patches; the separate pipe down on the ledge is light.
   const poleGrey=new THREE.MeshStandardMaterial({roughness:.92,map:paintedMap(256,(c,n)=>{
@@ -1353,12 +1469,14 @@ export function buildHouse(K) {
     K.blocker(2.96,z,.26,.27,.035,2.475);
   }
   const pole=K.cylinder(g,'Shrine-side weathered round cross pole',2.96,2.51,10.6,.075,.09,6.9,poleGrey,12);pole.rotation.x=Math.PI/2;
-  // 14.30.57: pale pipe lies on the soil beside the shrine-side supports.
-  const courtPipe=K.M.plaster.clone();courtPipe.color.set('#d0d2bc');
-  const groundPipe=K.cylinder(g,'Courtyard shrine-side pale ground pipe',2.45,1.04,8.53,.034,.034,5.10,courtPipe,8); // lies on the east ledge
-  groundPipe.rotation.x=Math.PI/2; // (a comment had swallowed this call and the pipe stood on end)
-  for(const z of [6.03,8.12,10.98]){
-    const joint=K.cylinder(g,'Courtyard ground pipe coupling',2.45,1.04,z,.043,.043,.09,courtPipe,8);joint.rotation.x=Math.PI/2;
+  // 14.44.09 shows a loose length of white pipe down at the feet of
+  // the posts. The three couplings rest on the soil.
+  const courtPipe=K.M.plaster.clone();courtPipe.color.set('#cacdb7');
+  const pipeY=courtSoilY+.043;
+  const groundPipe=K.cylinder(g,'Courtyard shrine-side pale ground pipe',3.25,pipeY,10.58,.034,.034,3.90,courtPipe,12);
+  groundPipe.rotation.x=Math.PI/2;
+  for(const z of [8.69,10.26,12.44]){
+    const joint=K.cylinder(g,'Courtyard ground pipe coupling',3.25,pipeY,z,.043,.043,.09,courtPipe,12);joint.rotation.x=Math.PI/2;
   }
   const poleStain=new THREE.MeshStandardMaterial({color:'#474b3c',roughness:1});
   for(const z of [7.46,9.2,11.0,12.9]){
@@ -1863,22 +1981,34 @@ export function buildHouse(K) {
    // Small leaf clusters are rooted in the same soil, with gaps along the walking strips.
    const low=[],covered=(x,z,r)=>[[x,z],[x-r,z],[x+r,z],[x,z-r],[x,z+r]]
      .every(([px,pz])=>courtGrowth(px,pz)>.23);
-   for(let i=0;i<4150;i++){
+   for(let i=0;i<9050;i++){
      const x=-8.13+random()*15.05,z=6.51+random()*7.70;
      const size=.42+random()*.61,mass=courtGrowth(x,z);
-     if(mass*.73<random()||!covered(x,z,.18*size)||Math.hypot(x+4.45,z-8)<.31+size*.10)continue;
-     low.push([x,z,size,.068+random()*.15,random()*Math.PI*2]);
+     if(mass*.72<random()||!covered(x,z,.105*size)||Math.hypot(x+4.45,z-8)<.31+size*.10)continue;
+     if((z>12.4&&z<12.984&&x> -3.30&&x<-.71)||Math.hypot(x+2.75,z-13.3)<.435)continue;
+     if(Math.abs(x-3.25)<.059&&z>8.60&&z<12.56)continue;
+     low.push([x,z,size,.052+random()*.089,random()*Math.PI*2]);
    }
-   const blades=[],tris=[];
-   for(let i=0;i<5;i++){
+   // Long and short blades arch outward from a shaded root. A midrib
+   // splits each blade into angled faces so the light catches the tips.
+   const blades=[],tris=[],tints=[];
+   for(let i=0;i<6;i++){
      const a=i*2.39996,dx=Math.sin(a),dz=Math.cos(a),n=blades.length/3;
-     blades.push(0,0,0,.061*dz,.27,-.061*dx,dx*.09,.58+(i%3)*.13,dz*.09,-.043*dz,.31,.043*dx);
-     tris.push(n,n+1,n+2,n,n+2,n+3);
+     const length=.098+.019*(i%3),height=.41+.125*(i%4),width=i%2?.013:.031;
+     const node=(u,h,w,light)=>{
+       blades.push(length*u*dx+width*w*dz,height*h,length*u*dz-width*w*dx);
+       tints.push(light,light,light);
+     };
+     node(0,0,0,.26);node(.52,.8,-1,.68);node(.5,.96,0,.89);node(.49,.79,1,.64);
+     node(1,i%2?1.14:.68,0,1);
+     tris.push(n,n+1,n+2,n,n+2,n+3,n+1,n+4,n+2,n+2,n+4,n+3);
    }
    const cover=new THREE.BufferGeometry();
    cover.setAttribute('position',new THREE.Float32BufferAttribute(blades,3));cover.setIndex(tris);cover.computeVertexNormals();
-   const lowPlants=new THREE.InstancedMesh(cover,leavesMaterial,low.length);
-   const groundTints=['#536f39','#648046','#465d32','#637a3e','#587844'].map(color=>new THREE.Color(color));
+   cover.setAttribute('color',new THREE.Float32BufferAttribute(tints,3));
+   const lowLeaf=leavesMaterial.clone();lowLeaf.vertexColors=true;
+   const lowPlants=new THREE.InstancedMesh(cover,lowLeaf,low.length);
+   const groundTints=['#598143','#739141','#496d35','#668c37','#456923'].map(color=>new THREE.Color(color));
    low.forEach(([x,z,size,height,angle],i)=>{
      helper.position.set(x,courtSoilY-.002,z);helper.scale.set(size,height*size,size);
      helper.rotation.set(0,angle,0);helper.updateMatrix();
@@ -1990,14 +2120,32 @@ export function buildHouse(K) {
   // Loose corrugated sheet rests against the shrine plinth, below the stair view.
   // 14.52.16: real roofing iron (76 mm pitch, about 2 cm deep), weathered grey (about #565954, 0.46 of the white wall beside it);
   // at a 184 mm pitch and 7 cm deep it stood in the grass as a brown saw-tooth.
-  const sheetGeometry=new THREE.PlaneGeometry(2.05,1.04,162,1),sp=sheetGeometry.attributes.position;
-  for(let i=0;i<sp.count;i++)sp.setZ(i,.010*Math.cos(sp.getX(i)*Math.PI/.038));
-  sheetGeometry.computeVertexNormals();
-  const rustySheet=new THREE.Mesh(sheetGeometry,new THREE.MeshStandardMaterial({color:'#666862',roughness:.9,side:THREE.DoubleSide}));
+  function looseSheet(width,height,horizontal,metal,seed){
+    const profile=horizontal?height:width,segments=Math.ceil(profile/.076*7);
+    const geo=new THREE.PlaneGeometry(width,height,horizontal?2:segments,horizontal?segments:2);
+    const p=geo.attributes.position,uv=geo.attributes.uv;
+    for(let i=0;i<p.count;i++){
+      const across=horizontal?p.getY(i):p.getX(i);
+      p.setZ(i,.010*Math.cos(across*Math.PI/.038));
+      if(horizontal)uv.setXY(i,uv.getY(i),uv.getX(i));
+    }
+    geo.computeVertexNormals();
+    // Mottled iron with streaking along the flutes. Dirt collects in
+    // the channels, still visible when the court is in shade.
+    const map=K.weatheredMap(seed,(u,v,n,g)=>{
+      const ridge=.5+.5*Math.cos((u-.5)*profile*Math.PI/.038);
+      const rust=courtSmooth(n(16,7)*.58+n(53,29)*.33+g*.26,.28,.65);
+      const grain=7*n(149,11)+9*n(37,21)+6*g;
+      const value=.72+.28*ridge;
+      return metal.map((c,i)=>THREE.MathUtils.lerp(c,[129,66,41][i],rust)*value+grain);
+    },512,256);
+    return new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map,roughness:.83,side:THREE.DoubleSide}));
+  }
+  const rustySheet=looseSheet(2.05,1.04,true,[120,120,114],145216);
   rustySheet.name='Corrugated sheet leaning against courtyard shrine base';
   // Foot on the soil, top edge on the plinth ledge (x -2.61, y 1.02). The old rotation turned it in its own plane instead:
   // a diamond standing 0.3 m clear of the plinth with one corner 0.6 m under the ground and another 1.46 m up.
-  rustySheet.rotation.order='ZYX';rustySheet.rotation.set(0,-Math.PI/2,-.34);rustySheet.position.set(-2.80,.53,8.65);rustySheet.castShadow=rustySheet.receiveShadow=true;g.add(rustySheet);
+  rustySheet.rotation.order='ZYX';rustySheet.rotation.set(0,-Math.PI/2,-.34);rustySheet.position.set(-2.784,.523,8.65);rustySheet.castShadow=rustySheet.receiveShadow=true;g.add(rustySheet);
   // 14.48.31 / 14.46.10 (west) and 14.44.14 / 14.44.09 (east): rusty corrugated-iron lean-to roofs
   // cover the court's two front pockets, from under the upper floor down to a low eave, so the front
   // range behind them reads dark. Sizes from the photographs; the framing under them is not visible.
@@ -2037,7 +2185,7 @@ export function buildHouse(K) {
      K.beam(g,'Court laundry tie to canopy beam',[x,3.58,5.99],[x,cordY(x),lineZ],.012,cord);
    for(let i=0;i<10;i++){
      const a=x0+(x1-x0)*i/10,b=x0+(x1-x0)*(i+1)/10;
-     K.beam(g,'Court laundry line',[a,cordY(a),lineZ],[b,cordY(b),lineZ],.009,cord);
+     K.beam(g,'Court laundry line',[a,cordY(a),lineZ],[b,cordY(b),lineZ],.013,cord);
    }
    const cotton=paintedMap(128,(c,n)=>{
      c.fillStyle='#e5e1d9';c.fillRect(0,0,n,n);
@@ -2052,7 +2200,7 @@ export function buildHouse(K) {
        const fold=Math.sin(15*u+2*drop+x)+.36*Math.sin(26*u-3*drop);
        p.setXYZ(i,px+drop*(.09*Math.sin(2*x)+.03*Math.cos(5*u)),
          cordY(px)-h*drop+drop*(.10*(u-.5)*Math.cos(x)+.022*fold),
-         lineZ+(.012+.064*drop)*fold+.035*drop*drop);
+         lineZ+.078*drop*fold+.035*drop*drop);
      }
      geo.computeVertexNormals();
      const cloth=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color,map:cotton,roughness:1,side:THREE.DoubleSide}));
@@ -2060,25 +2208,43 @@ export function buildHouse(K) {
    }}
   // 14.48.07: a long rust-red corrugated sheet leans on the God room's rear plinth, running past its
   // stair-side corner, with the stone basin at its foot. (Final coordinates: the rear ledge edge is z 12.455.)
-  {const geo=new THREE.PlaneGeometry(2.4,1.04,190,1),gp=geo.attributes.position;
-   for(let i=0;i<gp.count;i++)gp.setZ(i,.010*Math.cos(gp.getX(i)*Math.PI/.038));
-   geo.computeVertexNormals();
-   const rearSheet=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:'#8a5b48',roughness:1,side:THREE.DoubleSide}));
-   rearSheet.name='Corrugated sheet leaning against shrine rear plinth';rearSheet.rotation.set(-.45,0,0);rearSheet.position.set(-2.0,.47,12.70);
+  {const rearSheet=looseSheet(2.4,.99,false,[152,94,76],144807);
+   rearSheet.name='Corrugated sheet leaning against shrine rear plinth';rearSheet.rotation.set(-.45,0,0);rearSheet.position.set(-2.0,.485,12.675);
    rearSheet.castShadow=rearSheet.receiveShadow=true;g.add(rearSheet);}
   // 14.48.07 / 14.48.11 / 14.48.31: in the rear strip by the God room's stair-side rear corner, at the foot of that sheet, a thick hollow stone basin with rainwater and a handled roller.
-  const bowlStone=mat('plaster').clone();bowlStone.color.set('#8b8c83');bowlStone.roughness=.94;
+  const bowlStone=roughSupport.clone();bowlStone.color.set('#acaeac');bowlStone.flatShading=false;
+  bowlStone.roughness=.73;
   const bowlProfile=[[0,0],[.25,0],[.29,.035],[.325,.12],[.34,.27],[.337,.305],
     [.315,.32],[.284,.302],[.277,.25],[.251,.09],[.20,.065],[0,.065]];
   const grindingBowl=new THREE.Mesh(new THREE.LatheGeometry(bowlProfile.map(([r,y])=>new THREE.Vector2(r,y)),36),bowlStone);
   grindingBowl.name='Courtyard hollow stone grinding bowl';grindingBowl.position.set(-2.75,.035,13.3);grindingBowl.castShadow=grindingBowl.receiveShadow=true;g.add(grindingBowl);
-  const bowlWater=new THREE.Mesh(new THREE.CircleGeometry(.277,36),new THREE.MeshStandardMaterial({color:'#666b50',roughness:.18,metalness:.18}));
-  bowlWater.name='Courtyard grinding bowl standing water';bowlWater.rotation.x=-Math.PI/2;bowlWater.position.set(-2.75,.289,13.3);g.add(bowlWater);
-  const handStone=new THREE.Mesh(new THREE.SphereGeometry(1,20,12),bowlStone);
-  handStone.name='Courtyard elongated grinding roller';handStone.scale.set(.105,.095,.225);handStone.rotation.y=-.35;handStone.position.set(-2.75,.322,13.3);handStone.castShadow=true;g.add(handStone);
-  K.beam(g,'Courtyard grinding roller wooden handle',[-2.685,.322,13.125],[-2.626,.316,12.961],.038,verandaTimber);
-  const smallStone=new THREE.Mesh(new THREE.SphereGeometry(.057,12,8),mat('stone'));
-  smallStone.name='Courtyard bowl small dark rounded stone';smallStone.position.set(-2.94,.299,13.26);smallStone.scale.y=.75;g.add(smallStone);
+  K.blocker(-2.75,13.3,.68,.68,courtSoilY,.355);
+  // A slight meniscus and the last small ripples break the reflection
+  // where the water meets the stones.
+  const waterSurface=new THREE.RingGeometry(.00001,.284,48,22),flat=waterSurface.attributes.position;
+  for(let i=0;i<flat.count;i++){
+    const x=flat.getX(i),z=-flat.getY(i),r=Math.hypot(x,z);
+    const ripple=.00021*Math.sin(142*Math.hypot(x+.17,z-.21))+.00018*Math.cos((x+z)*123);
+    flat.setZ(i,ripple+.004*courtSmooth(r,.259,.284));
+  }
+  waterSurface.computeVertexNormals();
+  const bowlWater=new THREE.Mesh(waterSurface,new THREE.MeshStandardMaterial({color:'#534f3a',roughness:.13}));
+  bowlWater.name='Courtyard grinding bowl standing water';bowlWater.material.userData.reflectSky=true;bowlWater.rotation.x=-Math.PI/2;bowlWater.position.set(-2.75,.313,13.3);g.add(bowlWater);
+  // 14.48.07. A rounded cylindrical roller, half submerged, with the
+  // short handle propped across the rim and a smaller pierced stone.
+  const rollerStone=bowlStone.clone();rollerStone.color.set('#f0eeeb');rollerStone.roughness=.42;
+  const rollerAxis=new THREE.Vector3(-.665,.40,.656).normalize();
+  const rollerProfile=[[0,-.191],[.056,-.186],[.093,-.162],[.113,-.113],[.115,.073],[.108,.139],[.08,.18],[.032,.184],[0,.182]];
+  const handStone=new THREE.Mesh(new THREE.LatheGeometry(rollerProfile.map(([r,y])=>new THREE.Vector2(r,y)),22),rollerStone);
+  handStone.name='Courtyard elongated grinding roller';handStone.position.set(-2.75,.249,13.3);
+  handStone.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),rollerAxis);
+  handStone.castShadow=handStone.receiveShadow=true;g.add(handStone);
+  const handle=K.cylinder(g,'Courtyard grinding roller wooden handle',0,0,0,.027,.022,.182,verandaTimber);
+  handle.position.copy(handStone.position).addScaledVector(rollerAxis,.258);
+  handle.quaternion.copy(handStone.quaternion);
+  const stoneProfile=[[0,.104],[.039,.105],[.051,.124],[.058,.246],[.053,.318],[.034,.349],[.013,.359],[.009,.354],[.008,.29],[0,.29]];
+  const smallStone=new THREE.Mesh(new THREE.LatheGeometry(stoneProfile.map(([r,y])=>new THREE.Vector2(r,y)),16),mat('stone'));
+  smallStone.name='Courtyard bowl small dark rounded stone';smallStone.position.set(-2.605,0,13.419);smallStone.castShadow=true;g.add(smallStone);
 
 
   // Upper front range with airy perforated pink balcony.
@@ -2419,7 +2585,7 @@ export function buildHouse(K) {
    for(const [x0,x1,y0,y1] of [[-4.2,-.95,F,F+3],[-.95,.95,F+2.5,F+3],[.95,4.88,F,F+3],[4.88,5.15,F,F+3],[5.15,6.25,F,F+.8],[5.15,6.25,F+2.1,F+3],[6.25,11.727,F,F+3]])
      b('Rear veranda turquoise wall finish',(x0+x1)/2,(y0+y1)/2,Z,x1-x0,y1-y0,.016,verandaAqua);
    for(const [x0,x1] of [[2.92,11.727]])b('Rear veranda red dado',(x0+x1)/2,F+.225,Z-.012,x1-x0,.45,.012,dado);
-   b('Rear veranda dark post at the colour change',-4.2,F+1.5,17.66,.18,3.0,.18,'wood');
+   b('Rear veranda dark post at the colour change',-4.2,F+1.5,17.65,.18,3.0,.18,'wood');
    // The family VCD at 4:14 shows reddish shutters pulled almost shut, with daylight between them.
    // 14.31.01 shows the timber frame and the fixed grille behind the open leaf.
    const oldTimber=new THREE.MeshStandardMaterial({color:'#7a5744',roughness:.95});
@@ -2968,8 +3134,21 @@ export function buildHouse(K) {
      wash.fillStyle=i%3===0?'#847b703b':'#ede3d02c';
      wash.fillRect(rand()*W,rand()*H,.55+rand()*1.65,.55+rand()*1.9);
    }
+   // Water gathers where the lime meets the ledge. Each return has
+   // the same damp line but the splash marks vary around the corners.
+   for(let i=0;i<1400;i++){
+     const x=rand()*W,reach=.045+.23*(.6+.24*Math.sin(x*.047)+.16*Math.sin(x*.115));
+     const y=H*(1-(1.04+rand()**1.7*reach)/top);
+     stain(x,y,.5+rand()**2*8,.9+rand()**2*9,i%3?'66,58,43':'128,76,40',.19+.57*rand());
+   }
+   for(const y of [1.75,2.70,3.65])for(let i=0;i<380;i++){
+     const x=rand()*W,bottom=H*(1-(y-.136)/top),d=x*perimeter/W;
+     // The lower bands stop at the window reveals.
+     if(y<3.65&&(d<2.16||d>perimeter-2.16))continue;
+     stain(x,bottom+rand()*3,1+rand()*7,1+rand()**3*15,'113,72,43',.065+rand()*.20);
+   }
    const washTex=new THREE.CanvasTexture(washCanvas);washTex.colorSpace=THREE.SRGBColorSpace;washTex.anisotropy=8;
-   const outerLime=new THREE.MeshStandardMaterial({map:washTex,roughness:.96});
+   const outerLime=new THREE.MeshStandardMaterial({map:washTex,bumpMap:washTex,bumpScale:.0021,roughness:.96});
    for(const wall of g.children.filter(o=>/^Shrine (left wall|right wall|rear wall|tall upper wall)/.test(o.name))){
      wall.updateMatrix();
      const geo=wall.geometry,{position,normal,uv}=geo.attributes,inside=[],outside=[],v=new THREE.Vector3();
@@ -3016,12 +3195,30 @@ export function buildHouse(K) {
    }
    // 14.52.16 / 14.48.31 / 14.48.07: the west side stands on a moulded base about a metre high, a
    // ledge at room-floor level over a dentilled neck, a roll and three laterite courses.
-   {const lat=new THREE.MeshStandardMaterial({color:'#8a7a5f',roughness:1}),latLow=new THREE.MeshStandardMaterial({color:'#6d7048',roughness:1}),skin=new THREE.MeshStandardMaterial({color:'#8b8474',roughness:1});
-    b('Shrine west plinth ledge',-2.385,.96,9.475,.45,.12,5.15,'plaster');b('Shrine west plinth ledge weathered top',-2.385,1.024,9.475,.45,.008,5.15,skin);
-    b('Shrine west plinth neck',-2.335,.84,9.475,.35,.12,5.15,'plaster');
-    for(let z=6.99;z<12.01;z+=.18)b('Shrine west plinth dentil',-2.54,.84,z,.06,.06,.06,'plaster');
-    b('Shrine west plinth roll',-2.37,.73,9.475,.42,.10,5.15,'plaster');
-    for(const [x1,y,h,m] of [[-2.72,.575,.21,lat],[-2.78,.365,.21,lat],[-2.84,.148,.225,latLow]])b('Shrine west plinth laterite course',(x1-2.16)/2,y,9.475,-2.16-x1,h,5.15,m);
+   {const plinthMap=K.weatheredMap(144811,(u,v,n,g)=>{
+      const height=1.22*(1-v);
+      const stone=10*n(15,7)+6*n(87,27)+7*n(193,87)+7*g;
+      const damp=1-courtSmooth(height+.14*n(7,5),.14,.95);
+      const patch=.45*n(7,9)+.37*n(39,15)+.26*g;
+      const algae=courtSmooth(patch+.45*damp,.16,.59);
+      const level=188+stone-55*damp;
+      return [level-69*algae,level+1-49*algae,level-9-93*algae];
+    },512,192);
+    const baseFinish=color=>new THREE.MeshStandardMaterial({map:plinthMap,bumpMap:plinthMap,bumpScale:.004,color,roughness:.92});
+    const lime=baseFinish('#ffffff'),lat=baseFinish('#be9c78'),latLow=baseFinish('#bab574'),skin=baseFinish('#bcaa90');
+    function course(name,x,y,z,w,h,d,finish=lime){
+      const panel=b(name,x,y,z,w,h,d,finish),{position:p,uv,normal}=panel.geometry.attributes;
+      for(let i=0;i<p.count;i++){
+        const xw=x+p.getX(i),zw=z+p.getZ(i),yw=y+p.getY(i);
+        const side=Math.abs(normal.getX(i))>.5,flat=Math.abs(normal.getY(i))>.5;
+        uv.setXY(i,(side?zw:xw)/3.67,flat?zw/1.22:yw/1.22);
+      }
+    }
+    course('Shrine west plinth ledge',-2.385,.96,9.475,.45,.12,5.15);course('Shrine west plinth ledge weathered top',-2.385,1.024,9.475,.45,.008,5.15,skin);
+    course('Shrine west plinth neck',-2.335,.84,9.475,.35,.12,5.15);
+    for(let z=6.99;z<12.01;z+=.18)course('Shrine west plinth dentil',-2.54,.84,z,.06,.06,.06);
+    course('Shrine west plinth roll',-2.37,.73,9.475,.42,.10,5.15);
+    for(const [x1,y,h,m] of [[-2.72,.575,.21,lat],[-2.78,.365,.21,lat],[-2.84,.148,.225,latLow]])course('Shrine west plinth laterite course',(x1-2.16)/2,y,9.475,-2.16-x1,h,5.15,m);
     K.blocker(-2.50,9.475,.68,5.15,.035,1.02);
     // 6:46–6:52: a pale hose follows the ground beside the existing corrugated sheet.
     // Two weathered rectangular pieces sit against the wall on the upper ledge.
@@ -3035,13 +3232,13 @@ export function buildHouse(K) {
     const hose=new THREE.Mesh(new THREE.TubeGeometry(hoseCurve,44,.022,8,false),new THREE.MeshStandardMaterial({color:'#958464',roughness:.89}));
     hose.name='West shrine plinth worn hose';g.add(hose);
     // Rear face (14.48.07 / 14.48.11): the same base, a little lower, with three white mouldings.
-    b('Shrine rear plinth ledge',0,.89,12.25,5.22,.12,.41,'plaster');b('Shrine rear plinth ledge weathered top',0,.954,12.25,5.22,.008,.41,skin);
-    for(const [z1,y] of [[12.37,.76],[12.29,.62],[12.21,.48]])b('Shrine rear plinth white moulding',0,y,(12.04+z1)/2,5.10,.14,z1-12.04,'plaster');
-    b('Shrine rear plinth laterite base',0,.2225,(12.04+12.55)/2,5.22,.375,12.55-12.04,lat);
+    course('Shrine rear plinth ledge',0,.89,12.25,5.22,.12,.41);course('Shrine rear plinth ledge weathered top',0,.954,12.25,5.22,.008,.41,skin);
+    for(const [z1,y] of [[12.37,.76],[12.29,.62],[12.21,.48]])course('Shrine rear plinth white moulding',0,y,(12.04+z1)/2,5.10,.14,z1-12.04);
+    course('Shrine rear plinth laterite base',0,.2225,(12.04+12.55)/2,5.22,.375,12.55-12.04,lat);
     K.blocker(0,12.30,5.22,.52,.035,.95);
     // East face (14.44.14 / 14.44.19): a mossy ledge over three white mouldings and a laterite base, with a kerb.
-    const latRed=new THREE.MeshStandardMaterial({color:'#7a4a35',roughness:1}),mossSkin=new THREE.MeshStandardMaterial({color:'#5d6b3a',roughness:1});
-    b('Shrine east plinth ledge',2.385,.94,9.475,.45,.12,5.15,'plaster');b('Shrine east plinth ledge moss',2.385,1.004,9.475,.45,.008,5.15,mossSkin);
+    const latRed=baseFinish('#c1846a'),mossSkin=baseFinish('#8b965f');
+    course('Shrine east plinth ledge',2.385,.94,9.475,.45,.12,5.15);course('Shrine east plinth ledge moss',2.385,1.004,9.475,.45,.008,5.15,mossSkin);
     // VCD 4:32–4:35: curved brown pieces lie along the ledge and in a loose
     // heap on the red soil. Their size and material are approximate.
     {const shell=new THREE.SphereGeometry(1,10,5,0,Math.PI*2,Math.PI*.56,Math.PI*.44);
@@ -3051,15 +3248,18 @@ export function buildHouse(K) {
        p.setXYZ(i,x*(1+.09*Math.sin(5*z)),y+1+.08*(1+y)*Math.sin(7*x+4*z),z);
      }
      shell.computeVertexNormals();
-     const pieces=new THREE.InstancedMesh(shell,new THREE.MeshStandardMaterial({roughness:1,side:THREE.DoubleSide}),74);
+     const pieces=new THREE.InstancedMesh(shell,new THREE.MeshStandardMaterial({roughness:1,side:THREE.DoubleSide}),54);
      const shades=[0x8b5740,0xb47e5e,0x965e48,0xa96c4f,0x714a39],color=new THREE.Color();
      let seed=434;const rand=()=>{seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296;};
      for(let i=0;i<pieces.count;i++){
-       const ledge=i<23,theta=rand()*2*Math.PI,r=Math.sqrt(rand());
-       const x=ledge?2.31+.14*rand():3.82+1.04*r*Math.cos(theta);
-       const z=ledge?7.12+4.72*(i+rand())/23:7.15+.67*r*Math.sin(theta);
+       // Keep the loose fragments beside the wall, out of the turn back
+       // into the hall. Leave room for the first rough stone support.
+       const ledge=i<23,k=i-23,col=k%4,row=Math.floor(k/4);
+       const x=ledge?2.31+.14*rand():2.953+.197*col+.05*(rand()-.5);
+       let z=ledge?7.12+4.72*(i+.38*rand())/23:6.802+.187*row+.075*(rand()-.5);
+       if(!ledge&&col===0&&Math.abs(z-7.35)<.26)z+=1.35;
        helper.rotation.set(rand()*.8-.4,2*Math.PI*rand(),rand()*.7-.35);
-       helper.scale.set(.085+.065*rand(),.037+.038*rand(),.06+.045*rand());helper.position.set(0,0,0);helper.updateMatrix();
+       helper.scale.set(.078+.028*rand(),.033+.026*rand(),.048+.036*rand());helper.position.set(0,0,0);helper.updateMatrix();
        // Seat even the tipped pieces on the model's finished surface.
        let low=Infinity;const v=new THREE.Vector3();
        for(let k=0;k<p.count;k++)low=Math.min(low,v.fromBufferAttribute(p,k).applyMatrix4(helper.matrix).y);
@@ -3067,12 +3267,14 @@ export function buildHouse(K) {
        pieces.setMatrixAt(i,helper.matrix);pieces.setColorAt(i,color.setHex(shades[i%shades.length]));
      }
      pieces.name='Brown husk fragments beside the God room';pieces.castShadow=pieces.receiveShadow=true;g.add(pieces);}
-    for(const [x1,y] of [[2.53,.81],[2.45,.67],[2.37,.53]])b('Shrine east plinth white moulding',(2.16+x1)/2,y,9.475,x1-2.16,.14,5.15,'plaster');
-    b('Shrine east plinth laterite base',(2.16+2.50)/2,.2475,9.475,2.50-2.16,.425,5.15,latRed);
-    b('Shrine east laterite kerb',2.76,.11,9.475,.12,.15,5.15,latRed);
+    for(const [x1,y] of [[2.53,.81],[2.45,.67],[2.37,.53]])course('Shrine east plinth white moulding',(2.16+x1)/2,y,9.475,x1-2.16,.14,5.15);
+    course('Shrine east plinth laterite base',(2.16+2.50)/2,.2475,9.475,2.50-2.16,.425,5.15,latRed);
+    course('Shrine east laterite kerb',2.76,.11,9.475,.12,.15,5.15,latRed);
     K.blocker(2.42,9.475,.52,5.15,.035,1.0);
     // 14.52.16 / 14.46.10: a black dado band runs along the side walls just above the ledge.
-    b('Shrine west black dado',-2.168,1.145,9.475,.012,.25,4.95,'black');b('Shrine east black dado',2.168,1.11,9.475,.012,.22,4.95,'black');}
+    const dado=baseFinish('#605953');
+    course('Shrine west black dado',-2.164,1.145,9.475,.012,.25,4.95,dado);
+    course('Shrine east black dado',2.164,1.11,9.475,.012,.22,4.95,dado);}
    const tall=K.hipRoof(g,'Shrine tall tiled roof',0,9.475,5.4,6.15,top,1.15);
    tall.traverse(o=>{if(o.isMesh&&/tiles$/.test(o.name)){o.material=o.material.clone();o.material.color.multiplyScalar(.7);}});
    for(let z=6.75;z<12.35;z+=.42)for(const side of [-1,1])K.beam(tall,'Shrine tall roof exposed rafter',[side*2.68,top-.1,z],[side*2.0,top+.19,z],.06,shrineTimber,.08);

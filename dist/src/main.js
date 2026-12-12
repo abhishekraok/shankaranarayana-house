@@ -282,6 +282,25 @@ irradiance*=skyKeep;
 #endif`;
  // The landscape's plants keep their plain shader: they hold most of the scene's vertices and stand in the open.
  const wild=new Set();landscape.traverse(o=>{if(o.isMesh&&plant.test(o.userData.sourceNames?.[0]||o.name))wild.add(o);});
+ // Small glossy surfaces reflect the surrounding roofline using the
+ // height map already used for daylight. Only those materials trace a ray.
+ const glint=`
+ {
+   vec3 sight=inverseTransformDirection(normalize(vViewPosition),viewMatrix);
+   vec3 surface=inverseTransformDirection(normal,viewMatrix);
+   vec3 ray=reflect(-sight,surface);
+   float clearSky=smoothstep(-.02,.16,ray.y);
+   for(int j=0;j<10;j++){
+     float t=float(j),d=.42+t*(.43+t*.115);
+     vec3 p=vSkyP+d*ray;
+     float roof=textureLod(skyTop,(p.xz-skyRect.xy)*skyRect.z,0.).r;
+     clearSky=min(clearSky,smoothstep(-.32,.46,p.y-roof));
+   }
+   float grazing=pow(clamp(1.-dot(surface,sight),0.,1.),4.);
+   vec3 tint=mix(vec3(.074,.067,.055),vec3(.83,.94,1.02),clearSky);
+   outgoingLight=mix(outgoingLight,tint,.26+.65*grazing);
+ }
+ #include <opaque_fragment>`;
  const lit=new Set();scene.traverse(o=>{if(o.isMesh&&!wild.has(o))for(const m of [].concat(o.material))if(m.isMeshStandardMaterial||m.isMeshLambertMaterial||m.isMeshPhongMaterial)lit.add(m);});
  for(const m of lit){const compile=m.onBeforeCompile,key=m.customProgramCacheKey;
   m.onBeforeCompile=function(s,r){compile.call(this,s,r);Object.assign(s.uniforms,uniforms);
@@ -293,8 +312,10 @@ skyP=instanceMatrix*skyP;
 vSkyP=(modelMatrix*skyP).xyz;`);
    s.fragmentShader=`uniform sampler2D skyMap,skyTop;uniform highp sampler3D contactMap;varying vec3 vSkyP;const vec3 skyRect=${skyRect};const float skyDim=${skyDim};
 #define SKY_AT(p) textureLod(skyMap,((p)-skyRect.xy)*skyRect.z,0.)
-`+s.fragmentShader.replace('#include <lights_fragment_begin>',glsl);};
-  m.customProgramCacheKey=function(){return key.call(this)+'|sky';};}
+`+s.fragmentShader.replace('#include <lights_fragment_begin>',glsl);
+   if(m.userData.reflectSky)s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',glint);
+  };
+  m.customProgramCacheKey=function(){return key.call(this)+(this.userData.reflectSky?'|glint':'|sky');};}
  build();
  return {N,X0,Z0,S,cover,roofSum,top,walls,uniforms,build,below,meter};
 })():null;

@@ -741,6 +741,22 @@ for(let x=-6.8;x<8.3;x+=.12){
 houseRoute('Right entrance platform through north-south steps',[[0,5.15],[-4.9,5.15]],.45,.07);
 houseRoute('Right entrance steps down into courtyard',[[-4.9,5.15],[-3.12,5.15],[-3.12,7]],.45,.03);
 houseRoute('Courtyard back to right entrance platform',[[-3.12,7],[-3.12,5.15],[-4.9,5.15]],.035,.03);
+// 14.44.14 looks over the stored boards. The pile seen in the film must
+// leave both standing room and a clear view into the court from here.
+{
+  const camera=new THREE.PerspectiveCamera(48,4/3,.06,400);
+  camera.position.set(.93009,2.11915,15.37215);
+  camera.quaternion.set(.07110335,.03521146,-.00251158,.99684410);
+  camera.updateMatrixWorld();
+  const {x,z}=camera.position,y=supportY(x,z,.45);
+  assert.ok(Math.abs(y-.45)<.01&&!collision(x,z,y),'Can stand behind the stored boards');
+  const ray=new THREE.Raycaster();ray.far=.95;
+  for(const u of [-.8,0,.8])for(const v of [-.8,0,.8]){
+    ray.setFromCamera({x:u,y:v},camera);
+    const hit=ray.intersectObject(house,true)[0];
+    assert.ok(!hit,'Rear veranda sightline blocked by '+hit?.object.name);
+  }
+}
 // User-confirmed 175312 alignment: no camera refit to conceal layout errors.
 const rightEntryCamera=new THREE.PerspectiveCamera(48,4/3,.06,400);
 rightEntryCamera.position.set(-4.2075343063,2.5453056424,6.6058722911);
