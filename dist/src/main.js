@@ -172,7 +172,9 @@ const SKY_OCCLUSION=true,SKY_FLOOR=.18,SKY_INDOOR_GAIN=3.6,SKY_ADAPT_SECONDS=.62
 const skyShade=SKY_OCCLUSION?(()=>{
  // 10 cm texels over house, temple, lakeside buildings and pavilion (20 cm on phones).
  // Walls look for the roof's edge along TAPS samples, STEP metres apart: fewer and coarser on phones.
- const N=phoneMode?512:1024,X0=-30,Z0=-42,S=102.4,Y0=-12,YR=64,px=S/N,OCCLUDER=3,TAPS=phoneMode?4:6,STEP=phoneMode?1.05:.7;
+ // Cover the far porches and rear hall as well. The old boundary cut
+ // through the front of the hall and left the whole return in open light.
+ const N=phoneMode?576:1152,X0=-34,Z0=-64,S=115.2,Y0=-12,YR=64,px=S/N,OCCLUDER=3,TAPS=phoneMode?4:6,STEP=phoneMode?1.05:.7;
  const cover=new Float32Array(N*N),roofSum=new Float32Array(N*N),top=new Float32Array(N*N),tmp=new Float32Array(N*N),floor=new Float32Array(N*N),walls=[new Float32Array(N*N),new Float32Array(N*N)];
  const bytes=new Uint8Array(N*N*4),half=new Uint16Array(N*N*4),halfTop=new Uint16Array(N*N*2);
  // skyMap: roof cover, cover x roof height (both blurred), ground-storey walls, upper-storey walls.
@@ -189,7 +191,8 @@ p=instanceMatrix*p;
 #endif
 p=modelMatrix*p;h=(p.y-(${Y0.toFixed(1)}))/${YR.toFixed(1)};gl_Position=vec4((p.x-(${X0.toFixed(1)}))/${S.toFixed(1)}*2.-1.,(p.z-(${Z0.toFixed(1)}))/${S.toFixed(1)}*2.-1.,1.-2.*h,1.);}`,fragmentShader:'varying float h;void main(){float v=clamp(h,0.,1.)*65535.,hi=floor(v/256.);gl_FragColor=vec4(hi/255.,(v-hi*256.)/255.,0.,1.);}'});
  // Trees, shrubs and palms shade nothing here: open ground stays exactly as it was calibrated.
- const plant=/frond|trunk|canop|leaves|leaf|shrub|grass|weed|foliage|crown|coconut|palm|areca|tree|tulsi|creeper/i;
+ // A porch canopy is a roof. Match the broadleaf crowns explicitly.
+ const plant=/frond|trunk|broadleaf|leaves|leafy|shrub|grass|weed|foliage|crown|coconut|palm|areca|\btrees?\b|tulsi|creeper/i;
  for(const root of [house,temple,landscape])root.traverse(o=>{if(o.isMesh&&!o.material.transparent&&!plant.test(o.userData.sourceNames?.[0]||o.name))o.layers.enable(OCCLUDER);});
  const sweep=(src,dst,r,pick,dx,dy)=>{for(let j=0;j<N;j++)for(let i=0;i<N;i++){let v=src[j*N+i];for(let k=1;k<=r;k++){const a=i-k*dx,b=j-k*dy,c=i+k*dx,d=j+k*dy;if(a>=0&&b>=0)v=pick(v,src[b*N+a]);if(c<N&&d<N)v=pick(v,src[d*N+c]);}dst[j*N+i]=v;}};
  const blur=(a,r)=>{const w=2*r+1,at=i=>Math.min(N-1,Math.max(0,i));for(let pass=0;pass<3;pass++){
@@ -244,7 +247,9 @@ p=modelMatrix*p;h=(p.y-(${Y0.toFixed(1)}))/${YR.toFixed(1)};gl_Position=vec4((p.
     if(t0<=t1&&t0>0)far=t0;}
    let under=below(p.x,p.y,p.z);
    for(let s=.5;s<far;s+=.5){const x=p.x+ray.x*s,y=p.y+ray.y*s,z=p.z+ray.z*s,now=below(x,y,z);
-    if(under&&!now&&roofed(x,z))break; // came up against the ceiling
+    // A roof line can drop away past a balcony. Count a ceiling hit
+    // only if the ray climbed through it in this step.
+    if(under&&!now&&ray.y>0&&below(x,y-.5*ray.y,z))break;
     under=now;if(y<=(under?at(floor,x,z):Math.max(0,at(top,x,z)))+.05)break;}
    dark+=under;}
   return dark/24;}

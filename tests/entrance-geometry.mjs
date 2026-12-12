@@ -1222,6 +1222,29 @@ assert.ok(pavilionMiddle.x>0&&pavilionMiddle.x<1,'Pavilion lies right in the mid
 assert.ok(pavilionRight.x<0&&pavilionRight.x>-1,'Pavilion moves left in the far-right view');
 const shopUpper=new THREE.Vector3(62,3,-25).project(upperCameras[2]),stageUpper=new THREE.Vector3(60,5,-5).project(upperCameras[2]);
 assert.ok(shopUpper.x>pavilionRight.x&&stageUpper.x>shopUpper.x,'Final view orders pavilion, shop, stage');
+// Ground and lintel contact at the houses behind the lake. Seen from
+// behind, both upper storeys used to extend over empty grass.
+{
+  const atBank=n=>landscape.children.filter(o=>o.name==='Opposite bank '+n);
+  for(const name of ['pink house upper block','tiled house tall rear block']){
+    const b=new THREE.Box3().setFromObject(atBank(name)[0]);
+    for(const x of [b.min.x+.1,b.max.x-.1])for(const z of [b.min.z+.1,b.max.z-.1])
+      assert.ok(b.min.y<=supportY(x,z,1.38),name+' reaches the ground at every corner');
+  }
+  for(const [name,base,head,count] of [
+    ['low house slender porch column','low house porch slab','low house porch canopy',2],
+    ['pink house veranda post','pink house porch floor','pink house veranda crossbeam',3],
+    ['tiled house porch timber','tiled house porch plinth','tiled house porch beam',5],
+  ]){
+    const posts=atBank(name);
+    assert.equal(posts.length,count);
+    const floor=new THREE.Box3().setFromObject(atBank(base)[0]),beam=new THREE.Box3().setFromObject(atBank(head)[0]);
+    for(const post of posts){
+      const b=new THREE.Box3().setFromObject(post);
+      assert.ok(floor.intersectsBox(b)&&beam.intersectsBox(b),name+' must span from the porch to its bearing');
+    }
+  }
+}
 // The three balcony views must look above the rail and clear of the recessed wall.
 {
   const hall=[];

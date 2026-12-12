@@ -960,10 +960,9 @@ export function buildLandscape(K, {mobile=false}={}) {
   // centred at terrace height used to float across the hall's lower yard.
   for(let i=0;i<17;i++)random(); // retain the planting sequence
   patch('east garden soil', 65, 26, 10, 21, materials.redSoil);
-  for (let i = 0; i < 23; i++) {
-    const behind = i % 2 === 0;
-    patch('irregular shaded grass patch', range(-25, 17), behind ? range(28, 59) : range(-66, -49), range(1.6, 4.5), range(1.0, 2.6), i % 3 ? materials.turf : materials.moss, .026 + i * .0002);
-  }
+  // The continuous floor and raised turf replace the old solid green
+  // discs. Keep the four placement and seventeen shape draws per disc.
+  for(let i=0;i<23*(4+17);i++)random();
   // Garden retaining walls stay behind the house and beside the eastern grove.
   box('rear laterite garden retaining wall', -2+K.houseShiftX, .29, 24.8, 27, .58, .5, materials.basalt, true);
   box('rear retaining pale coping', -2+K.houseShiftX, .61, 24.8, 27.12, .1, .59, materials.path);
@@ -1016,7 +1015,7 @@ export function buildLandscape(K, {mobile=false}={}) {
   function clearOppositeBuildings(x,z){
     // Keep inferred palms outside the lane cottage and its pink rear block.
     if(x>-33&&x<-23&&z>-18&&z<-9.4)return -19.8;
-    for(const [a,b,c,d] of [[-18,-6,-70,-49],[-1,16.5,-61,-50],[20,30,-68,-57],[31,46,-68,-54]])if(x>a&&x<b&&z>c&&z<d)return c-3.2;
+    for(const [a,b,c,d] of [[-18,-4.7,-70,-49],[-2.5,16.5,-61,-50],[20,33.4,-68,-55.4],[33.4,46,-68,-55.4]])if(x>a&&x<b&&z>c&&z<d)return c-3.2;
     return z;
   }
   // The earlier footprint adjustment translates whole objects before the
@@ -1413,13 +1412,14 @@ export function buildLandscape(K, {mobile=false}={}) {
     const x = i % 2 ? range(-38, -22) : range(-30, 28), z = i % 2 ? range(-47, 23) : range(-68, -47.1), s = range(.55, 1.3);
     const turn=new THREE.Quaternion().setFromAxisAngle(up,range(0,6.28));
     if(i%2&&z>-8&&z<-2&&[[0,0],[.26,0],[-.26,0],[0,.26],[0,-.26]].some(([dx,dz])=>laneSurface(x+dx,z+dz,[sampledPavement])))continue;
-    instance('grass and weeds along wild banks',grassGeometry,grassTufts,[x,.025,z],[s,s,s],turn);
+    if(clearOppositeBuildings(x,z)===z)instance('grass and weeds along wild banks',grassGeometry,grassTufts,[x,.025,z],[s,s,s],turn);
   }
   const tuftSeed = seed;
   for (let i = 0; i < 700; i++) {
     const x = i % 4 ? range(-4.8, 49.8) : range(-21, -5), z = range(-55, -45.6), s = range(.6, 1.25);
     if (x > -19.2 && x < -16.6 || x > -17.4 && x < -6.6 && z < -50.6) continue;
-    instance('grass and weeds along wild banks', grassGeometry, grassTufts, [x, .025, z], [s, s * range(.9, 1.3), s], new THREE.Quaternion().setFromAxisAngle(up, range(0, 6.28)));
+    const height=s*range(.9,1.3),q=new THREE.Quaternion().setFromAxisAngle(up,range(0,6.28));
+    if(clearOppositeBuildings(x,z)===z)instance('grass and weeds along wild banks',grassGeometry,grassTufts,[x,.025,z],[s,height,s],q);
   }
   seed = tuftSeed;
   // 15.25.49: weeds, not bare laterite, between the hall and the tank path, beside its approach.
@@ -1459,7 +1459,6 @@ export function buildLandscape(K, {mobile=false}={}) {
   // 15.30.09/06/02: opposite-bank hall, low white house and the pink/tiled
   // houses form one continuous view from the same upstairs balcony position.
   const oppositeWhite=K.M.plaster.clone();oppositeWhite.color.set('#e9e7de');
-  const oppositePink=K.M.pink.clone();oppositePink.color.set('#e59ab4'); // 14.58.26 / 15.30.02: pale pink
   const ow=(n,x,y,z,w,h,d,m=oppositeWhite,solid=false)=>box('Opposite bank '+n,x,y,z,w,h,d,m,solid);
   // 15.30.09 and 15.11.58 show three pairs of dark windows under the
   // projecting rail. The pale strip below them is continuous whitewash.
@@ -1498,7 +1497,7 @@ export function buildLandscape(K, {mobile=false}={}) {
   ow('hall notice behind glass',-12.77,2.02,-51.019,1.11,.56,.013,oppositeWhite);
   ow('hall small wall plate',-7.82,2.10,-51.07,.42,.36,.068,'wood');
   ow('hall ground white canopy',-12,2.57,-50.67,10.0,.14,1.22,hallTrim);
-  ow('hall upper balcony slab',-11.79,3.60,-51.095,9.72,.17,1.89,hallTrim);
+  ow('hall upper balcony slab',-11.8,3.60,-51.095,9.74,.17,1.89,hallTrim);
   for(const x of [-13.99,-10.10]){
     ow('hall upper window dark inset',x,5.43,-51.076-recess,1.81,1.60,.058,hallDark);
     for(const xx of [x-.943,x+.943])ow('hall upper window pale jamb',xx,5.43,-51.03-recess,.093,1.72,.16,hallTrim);
@@ -1579,40 +1578,183 @@ export function buildLandscape(K, {mobile=false}={}) {
        blockBatch('Opposite bank hall lattice brick',lattice,-7.24,6.725+j*.25,zb+k*.25+(j%2-.5)*.125,.10,.15,.125);
      }
    }}
-  // Low white house, with flat weathered roof, shuttered windows and side porch.
-  ow('low house body',6,1.73,-55.4,11.5,2.96,6.0,oppositeWhite,true);
-  ow('low house worn plinth',6,.25,-55.4,11.65,.5,6.12,materials.path);
-  ow('low house flat roof',6,3.28,-55.4,12.0,.20,6.5,materials.roofConcrete);K.roofs.push(group.children[group.children.length-1]);
-  // 15.30.09 / 15.11.58 (photo review): one storey under its flat roof, a black water tank on top
-  // and a bare laterite room at its east end. The lattice storey belongs to the hall beside it.
-  K.cylinder(group,'Opposite bank low house black water tank',10.9,3.93,-56.2,.5,.5,1.1,new THREE.MeshStandardMaterial({color:'#1d1e1c',roughness:.6}),14);
-  ow('low house laterite end room',13.75,1.5,-55.4,4.0,2.6,5.0,new THREE.MeshStandardMaterial({color:'#8a5a44',roughness:.97}),true);
-  ow('low house end room slab',13.75,2.88,-55.4,4.3,.15,5.4,materials.roofConcrete);
-  for(const x of [2.0,10.0]){
-    ow('low house brown shutter',x,1.92,-52.365,.85,1.16,.06,K.M.wood);
-    for(let j=0;j<9;j++)ow('low house shutter slat',x,1.41+j*.124,-52.32,.79,.043,.035,materials.mortar);
+  // 15.30.09 and 15.11.58. The low house has a weathered concrete brow,
+  // an open return porch and a covered window between two brown shutters.
+  const lime=bankFinish('Opposite houses chalky limewash',.21,K.weatheredMap(153011,(_u,_v,n,g)=>{
+    const patch=n(6,5)+.58*n(17,12)+.27*n(70,48);
+    const mark=n(66,6)+.64*n(147,12)+.42*n(233,33);
+    const y=222+9*patch+7*g-21*smooth(.87*patch+mark,.91,2.18);
+    return [y+3,y+1,y-4];
+  },384,384));
+  const concrete=bankFinish('Moss on concrete eaves',.57,K.weatheredMap(153012,(_u,_v,n,g)=>{
+    const plant=smooth(n(6,7)+.49*n(27)+.36*n(92)+.23*g,-.31,1.07);
+    const y=127+15*n(81,13)+21*g-59*plant;
+    return [y+6,y+3+8*plant,y-3-19*plant];
+  },256,256));
+  const lateriteBlock=bankFinish('Exposed laterite masonry',.48,K.weatheredMap(153013,(u,v,n,g)=>{
+    const grain=n(65)+.6*n(187)+g;
+    const row=v*10+.014*grain,block=u*5+(Math.floor(row)%2)*.5+.012*grain;
+    const joint=Math.min(Math.abs(row-Math.round(row)),2*Math.abs(block-Math.round(block)));
+    const grout=1-smooth(joint,.005,.064);
+    const y=79+14*grain+12*n(8)+19*grout;
+    return [y+48-34*grout,y,y-21+13*grout];
+  },384,384));
+  const shutter=new THREE.MeshStandardMaterial({color:'#644849',map:lime.map,roughness:.87});
+  const louvre=new THREE.MeshStandardMaterial({color:'#906c60',map:lime.map,roughness:.9});
+  const tankPlastic=new THREE.MeshStandardMaterial({color:'#24252a',roughness:.66});
+  const low=(n,...args)=>ow('low house '+n,...args);
+  low('body',6,1.73,-55.4,11.5,2.96,6.0,lime,true);
+  low('worn plinth',6,.17,-55.4,11.59,.42,6.09,hallTrim);
+  K.roofs.push(low('flat roof',6,3.28,-55.4,12.0,.20,6.5,concrete));
+  low('concrete drip edge',6,3.187,-52.16,12.04,.053,.077,hallTrim);
+  low('drain outlet',6.06,3.265,-52.118,.27,.127,.098,hallDark);
+  const tank=(n,y,r,h)=>K.cylinder(group,'Opposite bank low house '+n,10.9,y,-56.2,r,r,h,tankPlastic,24);
+  tank('black water tank',3.93,.5,1.1);
+  for(let i=0;i<5;i++)tank('tank reinforcing rib',3.48+i*.213,.519,.058);
+  tank('tank lid',4.508,.336,.096);
+  low('laterite end room',13.75,1.38,-55.4,4.0,2.84,5.0,lateriteBlock,true);
+  K.roofs.push(low('end room slab',13.75,2.865,-55.4,4.3,.15,5.4,concrete));
+  for(const x of [2.0,6.0,10.0]){
+    low('window reveal',x,1.90,-52.385,1.025,1.35,.046,hallDark);
+    for(const y of [1.222,2.585])low('window lintel and sill',x,y,-52.332,1.17,.082,.188,hallTrim);
+    low('window rain shade',x,2.657,-52.161,1.49,.081,.607,lime).rotation.x=.087;
+    for(const side of [-1,1]){
+      low('window shade bracket',x+side*.557,2.48,-52.268,.134,.27,.32,lime);
+      low('window shade corbel',x+side*.557,2.29,-52.32,.106,.19,.19,hallTrim);
+      if(x!==6){
+        low('brown shutter',x+.254*side,1.90,-52.35,.47,1.27,.056,shutter);
+        for(let j=0;j<12;j++)low('shutter slat',x+.254*side,1.33+j*.103,-52.304,.409,.073,.047,louvre).rotation.x=.32;
+      }
+    }
+    if(x===6)low('covered window',x,1.916,-52.351,.997,1.289,.051,lime);
   }
-  ow('low house blank central window',6,1.99,-52.36,.94,1.01,.055);
-  ow('low house porch slab',-.54,.002,-55.0,1.94,.446,5.4,materials.path);K.surface(-.54,-55,1.94,5.4,.225);
-  for(const z of [-52.65,-56.9])ow('low house slender porch column',-1.06,1.535,z,.18,2.66,.18,oppositeWhite,true);
-  ow('low house porch canopy',-.73,2.93,-55,2.25,.16,5.8,materials.roofConcrete);
-  ow('low house laundry line',6,.98,-51.95,5.5,.022,.022,materials.mortar);
-  for(const [x,c] of [[4.7,'#797e88'],[5.6,'#62afba'],[6.5,'#b9b6ae']])ow('low house hanging cloth',x,.66,-51.95,.71,.63,.018,new THREE.MeshStandardMaterial({color:c,roughness:1,side:THREE.DoubleSide}));
-  // Houses beyond the pavilion: a pink tall section and connected low tiled rooms.
-  ow('pink house upper block',25,4.17,-62.3,6.0,3.75,5.0,oppositePink,true);
-  ow('pink house blue lower band',25,2.42,-59.76,6.02,.35,.05,'blue');
-  K.hipRoof(group,'Opposite bank pink house tiled cap',25,-62.3,6.8,5.8,6.14,.82,darkTile);
-  ow('pink house small upper window',25.1,5.3,-59.74,.90,.65,.06,materials.darkSoil);
-  ow('pink house low white rooms',29,1.42,-60.8,11.0,2.72,5.5,oppositeWhite,true);
-  K.hipRoof(group,'Opposite bank pink house low tiled roof',29,-60.8,12.1,6.5,2.84,.96,darkTile);
-  ow('pink house veranda dark recess',28,1.20,-57.99,6.9,2.15,.06,materials.darkSoil);
-  for(const x of [24.55,28,31.45])ow('pink house veranda post',x,1.38,-57.55,.17,2.6,.17,oppositeWhite,true);
-  ow('tiled house tall rear block',39,3.65,-63.6,7.5,3.0,5.1,oppositeWhite,true);
-  K.hipRoof(group,'Opposite bank tall tiled house roof',39,-63.6,8.4,6.1,5.25,1.10,darkTile);
-  ow('tiled house lower rooms',39,1.37,-59.7,10.8,2.60,6.0,oppositeWhite,true);
-  K.hipRoof(group,'Opposite bank low tiled house roof',39,-59.7,11.7,6.9,2.79,.98,darkTile);
-  for(const x of [36.5,41.5])ow('tiled house small upper window',x,4.43,-61.01,.51,.84,.04,materials.darkSoil);
-  for(const x of [36,40.7])ow('tiled house dark ground opening',x,1.35,-56.65,.9,2.03,.08,materials.darkSoil);
+  low('porch slab',-.54,.002,-55.0,1.94,.446,5.4,materials.path);K.surface(-.54,-55,1.94,5.4,.225);
+  low('porch red floor',-.622,.225,-55.0,1.754,.019,5.39,'red');
+  for(const z of [-52.65,-56.9]){
+    low('slender porch column',-1.06,1.535,z,.18,2.66,.18,lime,true);
+    low('porch column foot',-1.06,.398,z,.225,.35,.225,hallTrim);
+    low('porch column capital',-1.06,2.719,z,.284,.29,.284,hallTrim);
+  }
+  K.roofs.push(low('porch canopy',-.73,2.93,-55,2.25,.16,5.8,concrete));
+  low('porch fascia',-.73,2.82,-52.187,2.237,.17,.146,hallTrim);
+  low('porch door recess',.229,1.337,-54.29,.063,2.228,1.166,hallDark);
+  for(const side of [-1,1]){
+    low('porch timber jamb',.181,1.344,-54.29+.557*side,.157,2.245,.09,'wood');
+    low('porch door leaf',.186,1.318,-54.29+.256*side,.047,2.147,.493,shutter);
+    for(const y of [.83,1.849])low('porch fielded timber panel',.156,y,-54.29+.256*side,.037,.799,.37,'wood');
+  }
+  low('porch header',.18,2.49,-54.29,.16,.142,1.35,'wood');
+  low('porch window',.218,1.74,-56.39,.078,1.10,.88,hallDark);
+  for(let i=-3;i<=3;i++)low('porch window bars',.154,1.74,-56.39+.115*i,.061,1.13,.023,iron);
+  // Fit the hems to a single sagging cord stretched between two stakes.
+  {
+    const drop=x=>1.03+.16*((x-6)/2.35)**2,z=-50.95;
+    for(const x of [3.65,8.35]){
+      low('line stake',x,.62,z,.055,1.31,.062,'wood',true);
+      low('line tie',x,drop(x),z,.069,.055,.074,louvre);
+    }
+    const bow=new THREE.QuadraticBezierCurve3(new THREE.Vector3(3.65,drop(3.65),z),new THREE.Vector3(6,.87,z),new THREE.Vector3(8.35,drop(8.35),z));
+    const cord=new THREE.Mesh(new THREE.TubeGeometry(bow,25,.008,5,false),iron);
+    cord.name='Opposite bank low house laundry line';group.add(cord);
+    for(const [x,w,h,tint] of [[4.93,1.02,.55,'#55565f'],[6.06,.81,.49,'#5bbec1'],[7.07,.92,.57,'#596779']]){
+      const cloth=new THREE.PlaneGeometry(w,1,24,10),p=cloth.attributes.position;
+      for(let i=0;i<p.count;i++){
+        const u=p.getX(i),row=Math.floor(i/25),t=Math.max(0,(row-2)/8);
+        const ripple=Math.sin(32*u+2*x+t)+.47*Math.cos(53*u+7*x-2*t);
+        const y=drop(x+u)+(row===0?-.14:row===1?.017:-t*(h+.019*ripple+.064*u));
+        const depth=row===0?-.044:row===1?0:.016+t*(.034*ripple+.04*u+.035*t);
+        p.setXYZ(i,u,y,depth);
+      }
+      cloth.computeVertexNormals();
+      const drape=new THREE.Mesh(cloth,new THREE.MeshStandardMaterial({color:tint,map:lime.map,side:THREE.DoubleSide,roughness:1}));
+      drape.name='Opposite bank low house hanging cloth';drape.position.set(x,0,z);group.add(drape);
+    }
+  }
+  // 14.58.26 / 15.30.02 / 15.23.08. The high pink and pale houses
+  // continue down to the terrace behind the one-storey front rooms.
+  // Rear footprints and the depth under the front awnings are inferred.
+  const rose=lime.clone();rose.name='Faded rose limewash';rose.color.set('#ff91b2');
+  const pale=lime.clone();pale.name='Blush limewash';pale.color.set('#fff3ed');
+  const blueGrey=new THREE.MeshStandardMaterial({color:'#506c77',roughness:.77});
+  const fadedBlue=new THREE.MeshStandardMaterial({color:'#638ca1',roughness:.91,map:lime.map});
+  function tiledCap(n,x,z,w,d,eave,rise){
+    K.hipRoof(group,'Opposite bank '+n,x,z,w,d,eave,rise,darkTile);
+    // Soffit closes the thin line of sky between the wall head and fascia.
+    K.roofs.push(ow(n+' timber soffit',x,eave-.095,z,w-.062,.103,d-.062,'wood'));
+  }
+  function narrowWindow(n,x,y,z,w,h,frame){
+    ow(n,x,y,z+.019,w,h,.059,hallDark);
+    for(const side of [-1,0,1])ow(n+' stile',x+side*w/2,y,z+.065,.047,h+.054,.081,frame);
+    for(const side of [-1,1])ow(n+' rail',x,y+side*h/2,z+.055,w+.10,.057,.119,frame);
+    for(let j=-3;j<=3;j++)ow(n+' bar',x,y+j*h/8,z+.057,w,.018,.023,iron);
+  }
+  const pink=(n,...args)=>ow('pink house '+n,...args);
+  pink('upper block',25,3.02,-62.3,6,6.11,5,rose,true);
+  pink('plinth',25,.14,-62.3,6.09,.329,5.045,concrete);
+  pink('blue lower band',25,2.42,-62.303,6.083,.37,5.065,fadedBlue);
+  pink('pale band edging',25,2.639,-62.3,6.12,.07,5.09,lime);
+  tiledCap('pink house tiled cap',25,-62.3,6.8,5.8,6.14,.82);
+  narrowWindow('pink house small upper window',25.1,5.23,-59.8,.90,.65,louvre);
+  narrowWindow('pink house stair window',23.08,4.13,-59.8,1.044,.72,shutter);
+  pink('window shade',23.08,4.61,-59.53,1.357,.081,.62,rose).rotation.x=.12;
+  for(const x of [22.23,24.22,27.83]){
+    pink('wall pilaster',x,4.355,-59.771,.128,3.397,.096,rose);
+    pink('cornice',x,5.986,-59.736,.212,.129,.16,pale);
+  }
+  pink('side doorway',21.991,1.19,-61.16,.043,2.20,1.07,'wood');
+  for(const z of [-61.99,-63.84]){
+    pink('side window',21.986,4.31,z,.058,1.09,.86,shutter);
+    pink('side shade',21.82,4.965,z,.461,.09,1.11,rose);
+    for(let i=-3;i<=3;i++)pink('side window grille',21.946,4.31,z+i*.107,.022,1.085,.026,iron);
+  }
+  // A low shop-like return with a deeply stained parapet and sheet awning.
+  // It stands forward of the pink house, with its own posts and lintel.
+  pink('low white rooms',28.92,1.388,-58.906,8.66,2.847,1.82,lime,true);
+  pink('east return',30.625,1.373,-61.677,5.25,2.822,3.764,lime,true);
+  pink('front return',31.708,1.373,-57.616,3.08,2.82,.764,lime,true);
+  K.roofs.push(pink('front slab',28.92,2.83,-58.476,9.03,.179,2.918,hallTrim));
+  K.roofs.push(pink('return slab',30.757,2.834,-61.77,5.355,.169,3.708,concrete));
+  pink('stained parapet',27.388,3.125,-57.161,5.853,.505,.209,concrete);
+  pink('porch floor',27.38,.056,-57.232,5.62,.163,1.755,tankWall);
+  K.surface(27.38,-57.232,5.62,1.755,.138);
+  pink('veranda dark recess',27.38,1.39,-57.974,5.55,2.53,.057,hallDark);
+  for(let j=0;j<7;j++)pink('folding door panel',26.908+j*.151,1.25,-57.918,.138,2.231,.096,j%2?louvre:shutter);
+  pink('door header',27.367,2.417,-57.918,1.207,.112,.138,'wood');
+  pink('veranda sheet',27.398,2.53,-57.011,5.827,.065,1.975,hallTrim).rotation.x=.167;
+  for(const x of [24.75,28.23,30.02]){
+    pink('veranda post',x,1.213,-56.467,.104,2.193,.103,'wood',true);
+    pink('veranda post foot',x,.282,-56.467,.213,.31,.21,hallTrim);
+    pink('veranda rafter',x,2.439,-57.015,.082,.123,1.99,'wood').rotation.x=.167;
+  }
+  pink('veranda crossbeam',27.398,2.25,-56.467,5.625,.114,.119,'wood');
+  narrowWindow('pink house return window',31.717,1.611,-57.234,.847,.873,shutter);
+  const tall=(n,...args)=>ow('tiled house '+n,...args);
+  tall('tall rear block',39,2.57,-63.6,7.5,5.24,5.1,pale,true);
+  tall('rear stone footing',39,.173,-63.619,7.57,.385,5.135,tankWall);
+  tiledCap('tall tiled house roof',39,-63.6,8.4,6.1,5.25,1.10);
+  tall('lower rooms',39,1.338,-59.278,10.8,2.776,3.626,pale,true);
+  tall('lower footing',39,.155,-59.29,10.88,.353,3.67,concrete);
+  tiledCap('low tiled house roof',39,-59.7,11.7,6.9,2.79,.98);
+  tall('rear flashing',39,3.43,-61.009,7.577,.135,.119,shutter);
+  for(const x of [36.71,41.29])
+    narrowWindow('tiled house small upper window',x,4.414,-61.05,.574,.907,blueGrey);
+  tall('porch plinth',39,.074,-56.879,10.91,.223,1.318,concrete);
+  K.surface(39,-56.879,10.91,1.318,.185);
+  tall('porch beam',39,2.565,-56.554,10.902,.18,.169,'wood');
+  for(const x of [33.77,36.28,39.01,41.72,44.22]){
+    tall('porch timber',x,1.33,-56.554,.129,2.347,.129,'wood',true);
+    tall('porch stone base',x,.405,-56.554,.265,.46,.265,hallTrim);
+    tall('porch bracket',x,2.423,-56.554,.398,.136,.159,shutter);
+  }
+  for(const x of [35.08,40.36]){
+    tall('dark ground opening',x,1.258,-57.445,1.074,2.144,.085,hallDark);
+    for(const side of [-1,1]){
+      tall('door jamb',x+side*.533,1.272,-57.384,.075,2.18,.104,'wood');
+      tall('door leaf',x+side*.253,1.232,-57.391,.482,2.117,.052,shutter);
+    }
+    tall('door lintel',x,2.36,-57.39,1.217,.115,.106,'wood');
+    narrowWindow('tiled house porch window',x+2.5,1.66,-57.465,1.25,1.19,shutter);
+  }
   // Low hedge and a worn footpath separate the buildings from the bank.
   ow('hall dirt approach',-17.9,.024,-48.0,2.4,.045,12.2,lateritePath);
   const neighborSeed=seed;
@@ -3183,9 +3325,6 @@ export function buildLandscape(K, {mobile=false}={}) {
      // second time separates the visible flight from its continuous nav ramp.
      if(/^(far bank corner steps|pavilion bank entry)/.test(o.name))continue;
      b3.setFromObject(o);if(b3.isEmpty()||b3.max.z>=edge-.05)continue;
-     if(o.name==='irregular shaded grass patch'&&b3.min.x<x0+shift&&b3.max.x>x0-fall){
-       group.remove(o);o.geometry.dispose();continue;
-     }
      b3.getCenter(c);
      o.position.y+=lift(c.x,c.z);}
    for(const q of K.colliders)if(q.maxZ<edge-.05){const l=lift((q.minX+q.maxX)/2,(q.minZ+q.maxZ)/2);q.bottom+=l;q.top+=l;}
