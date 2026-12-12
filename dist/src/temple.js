@@ -115,7 +115,7 @@ export function buildTemple(K) {
   function mesh(n,geo,m,x=0,y=0,z=0,parent=g){
     const o=new THREE.Mesh(geo,m);o.name=n;o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;parent.add(o);return o;
   }
-  function floor(n,x,z,w,d,top,m){box(n,x,top-.09,z,w,.18,d,m);K.surface(x,z,w,d,top);}
+  function floor(n,x,z,w,d,top,m,thickness=.18){box(n,x,top-thickness/2,z,w,thickness,d,m);K.surface(x,z,w,d,top);}
   function steps(n,x,z,w,d,low,high,axis='z',count=4,treadMat=stoneFloor,riserMat=oldStone){
     const alongX = axis.includes('x'), sign = axis.startsWith('-') ? -1 : 1;
     for(let i=0;i<count;i++){
@@ -406,7 +406,9 @@ export function buildTemple(K) {
   colX.forEach((x,i)=>{for(const side of [-1,1]){if(!((i===1&&side>0)||(i===2&&side<0)||(i===3&&side>0)||(i===4&&side<0)))continue; // only in the two bays beside the gate
     brackets.push([x+side*.24,2.87,-1.47,side,1,1]);}});
   instances('Entrance white scroll brackets',bracketGeometry,whiteTrim,brackets);
-  for(const x of [32.6,45.4])carvedColumn('Rear carved column',x,4.25,.6,3.02,.87);
+  // The ledge and soffit carry these rear piers. The east corbels stop beside
+  // the gallery stair instead of projecting through the handrail and treads.
+  for(const [x,z] of [[32.6,4.25],[44.90,5.03]])carvedColumn('Rear carved column',x,z,EP,3.886-EP-.035,.87);
   box('Front flat ground lintel',39,3.59,-1.39,14.5,.24,.38,whiteTrim);
   box('Front flat upper lintel',39,6.38,-1.39,14.5,.24,.35,whiteTrim);
   // Perimeter mouldings, not a solid slab across the stairwell.
@@ -416,18 +418,22 @@ export function buildTemple(K) {
   box('First storey side cornice',29.94,3.76,4.025,.20,.24,4.45,whiteTrim);
   // The family identifies the inner-building photos as views from this gallery.
   // Open its courtyard side and leave a real stairwell in the upper floor.
-  floor('Upper gallery main floor',37.805,2.08,15.26,8.0,4.08,oxideFloor); // its east edge now meets the stair's ramp: a 1.5 cm gap there let a walker or the tour drop through
+  const galleryFront=-1.92,galleryBack=6.08,wellLeft=45.435,wellRight=46.955;
+  const wellCenter=(wellLeft+wellRight)/2,wellWidth=wellRight-wellLeft;
+  const galleryStairStart=1.06,galleryStairEnd=5.92;
+  floor('Upper gallery main floor',(30.175+wellLeft)/2,2.08,wellLeft-30.175,8.0,4.08,oxideFloor);
   floor('Upper gallery stair-side strip',47.39,2.08,.87,8.0,4.08,oxideFloor);
   // 15.15.51: from the entrance hall the gallery slab reads as a whitewashed ceiling.
   const galleryDeckFinish=[white,white,oxideFloor,white,white,white]; // +Y tile; plaster edges and underside.
-  floor('Upper gallery front bridge',46.18,-.42,1.56,3.0,4.08,galleryDeckFinish);
-  floor('Upper gallery stair landing',46.18,6.02,1.56,.36,4.08,galleryDeckFinish);
+  floor('Upper gallery front bridge',wellCenter,(galleryFront+galleryStairStart)/2,wellWidth,galleryStairStart-galleryFront,4.08,galleryDeckFinish);
+  floor('Upper gallery stair landing',wellCenter,(galleryStairEnd+galleryBack)/2,wellWidth,galleryBack-galleryStairEnd,4.08,galleryDeckFinish);
   box('Entrance hall whitewashed ceiling under gallery',37.79,3.892,2.08,15.23,.012,8.0,white);
   box('Entrance hall whitewashed ceiling under gallery',47.39,3.892,2.08,.87,.012,8.0,white);
   // The stair's solid flank and risers are whitewashed masonry like the hall around them (15.13.51: an
   // all-white hall); in the default dark riser stone the flank was a 3.5 m olive triangle on the white wall.
-  steps('Temple gallery access stair',46.18,3.49,1.52,4.86,entranceLow,4.08,'z',22,stoneFloor,white);
-  // Rails stay inside the stair well (x 45.42-46.94) and stop at the landing, clear of the
+  const galleryTread=mat('#ada99b',.93,{map:K.M.plaster.map});
+  steps('Temple gallery access stair',wellCenter,(galleryStairStart+galleryStairEnd)/2,wellWidth,galleryStairEnd-galleryStairStart,entranceLow,4.08,'z',22,galleryTread,white);
+  // Rails stay inside the stair well and stop at the landing, clear of the
   // gallery slab and the upper stairwell guard.
   for(const x of [45.50,46.86]){K.beam(g,'Gallery stair timber handrail',[x,entranceLow+.98,1.06],[x,5.01,5.80],.065,K.M.wood);
     box('Gallery stair handrail newel post',x,entranceLow+.51,1.06,.09,1.02,.09,K.M.wood);box('Gallery stair handrail newel post',x,4.56,5.80,.09,.96,.09,K.M.wood);}
@@ -516,34 +522,38 @@ export function buildTemple(K) {
   // 15.21.47: the upper storey is enclosed behind its shallow front balcony.
   // Its courtyard-facing gallery remains usable for the three interior views.
   const upperRoomWall=mat('#807c70'),upperTimber=mat('#413e36');
+  const upperInside=K.M.plaster.clone();upperInside.color.set('#dcd8c7');
+  const upperRoomFinish=[upperInside,upperInside,upperInside,upperInside,upperInside,upperRoomWall];
   // 15.12.22: the central bay is open from the balcony back into the hall, round a stair
   // well; only the side bays are walled.
-  for(const [a,b] of [[30.22,36.0],[40.7,47.78]]){
-    box('Entrance upper enclosed room wall',(a+b)/2,5.29,-.22,b-a,2.42,.24,upperRoomWall,true);
-    box('Entrance upper wall lower band',(a+b)/2,4.30,-.36,b-a,.44,.06,white);
-  }
-  for(const x of [33.0,35.3,42.7,45.0]){
-    box('Entrance upper timber window frame',x,5.43,-.39,1.10,1.57,.13,upperTimber);
-    box('Entrance upper shaded window recess',x,5.43,-.47,.88,1.32,.04,dark);
-    const grille=[];
-    for(let dx=-.38;dx<=.4;dx+=.19)for(const sign of [-1,1])grille.push([x+dx,5.43,-.51,.032,1.34,.028,0,0,sign*.28]);
-    instances('Entrance upper dark window lattice',new THREE.BoxGeometry(1,1,1),upperTimber,grille);
+  // 15.12.42: daylight falls through the barred windows in the enclosed wing.
+  const hallWindows=[42.7,45.0],windowSill=4.64,windowHead=6.16,windowHalf=.51;
+  const upperWall=(a,b,y0,y1)=>box('Entrance upper enclosed room wall',(a+b)/2,(y0+y1)/2,-.22,b-a,y1-y0,.24,upperRoomFinish);
+  upperWall(40.7,47.78,4.08,windowSill);
+  upperWall(40.7,47.78,windowHead,6.50);
+  let wallStart=40.7;
+  for(const x of hallWindows){upperWall(wallStart,x-windowHalf,windowSill,windowHead);wallStart=x+windowHalf;}
+  upperWall(wallStart,47.78,windowSill,windowHead);
+  K.blocker(44.24,-.22,7.08,.24,4.08,6.50);
+  box('Entrance upper wall lower band',44.24,4.30,-.36,7.08,.44,.06,white);
+  for(const x of hallWindows){
+    for(const dx of [-.54,.54])box('Entrance upper timber window frame',x+dx,5.40,-.35,.085,1.62,.11,upperTimber);
+    for(const y of [windowSill,windowHead])box('Entrance upper timber window frame',x,y,-.35,.995,.075,.11,upperTimber);
   }
   // 15.12.42: upper entrance hall, looking along blue windows past rows
   // of folding chairs and narrow tables. Arrangement is inferred in this wing.
   const galleryChair=mat('#287d91',.48,{metalness:.22}),galleryTable=mat('#96988d',.35);
-  const upperInside=K.M.plaster.clone();upperInside.color.set('#dcd8c7');
   const upperConcrete=K.M.plaster.clone();upperConcrete.color.set('#8c8b81');upperConcrete.roughness=.86;
-  floor('Upper hall worn gray concrete floor',37.8,1.65,15.2,3.48,4.09,upperConcrete);
-  for(const [a,b] of [[30.3,36.0],[40.7,47.7]])box('Upper hall pale interior wall face',(a+b)/2,5.30,-.095,b-a,2.38,.014,upperInside);
+  floor('Upper hall worn gray concrete floor',37.8,1.65,15.2,3.48,4.09,upperConcrete,.01);
   const backShape=new THREE.Shape();backShape.moveTo(-.23,-.18);backShape.lineTo(.23,-.18);backShape.lineTo(.23,.08);backShape.quadraticCurveTo(.23,.20,.11,.20);backShape.lineTo(-.11,.20);backShape.quadraticCurveTo(-.23,.20,-.23,.08);backShape.closePath();
   const chairBackGeometry=new THREE.ExtrudeGeometry(backShape,{depth:.022,bevelEnabled:true,bevelSize:.012,bevelThickness:.007,bevelSegments:2,steps:1});
-  for(const [a,b] of [[30.3,36.0],[40.7,47.7]])box('Upper hall red interior wall skirt',(a+b)/2,4.42,-.08,b-a,.68,.025,red);
-  for(const x of [33.0,35.3,42.7,45.0]){
-    for(const dx of [-.58,.58])box('Upper hall blue inner window jamb',x+dx,5.39,-.06,.09,1.66,.10,blue);
-    for(const y of [4.58,6.20])box('Upper hall blue inner window rail',x,y,-.06,1.24,.09,.10,blue);
-    box('Upper hall inner window shadow',x,5.39,-.075,1.1,1.55,.014,dark);
-    for(let y=4.69;y<6.18;y+=.16)box('Upper hall white horizontal window bars',x,y,.01,1.1,.023,.03,whiteTrim);
+  box('Upper hall red interior wall skirt',44.2,4.35,-.088,7,.54,.026,red);
+  for(const x of hallWindows){
+    for(const dx of [-.55,.55])box('Upper hall blue inner window jamb',x+dx,5.40,-.06,.09,1.65,.11,blue);
+    for(const y of [windowSill,windowHead])box('Upper hall blue inner window rail',x,y,-.055,1.19,.09,.13,blue);
+    const bars=[];
+    for(let y=4.76;y<windowHead-.05;y+=.16)bars.push([x,y,-.11,1.035,.022,.025]);
+    instances('Upper hall white horizontal window bars',new THREE.BoxGeometry(1,1,1),whiteTrim,bars);
   }
   for(const x of [31.8,34.2,36.6,39,41.4,43.8]){
     box('Upper hall square plaster column',x,5.32,2.08,.35,2.48,.35,upperInside,true);
@@ -594,12 +604,22 @@ export function buildTemple(K) {
   box('Entrance flat canopy dark fascia',39,6.61,-2.27,18.7,.29,.16,oldStone);
   const leftGalleryRoof=box('Courtyard left flat upper roof',32.8,6.62,5.04,5.9,.24,5.44,white);K.roofs.push(leftGalleryRoof);
   const galleryRoof=new THREE.Group();galleryRoof.name='Courtyard gallery sloping corrugated roof';g.add(galleryRoof);K.roofs.push(galleryRoof);
-  for(let i=0;i<80;i++){
-    const x=35.66+i*.16;
-    K.beam(galleryRoof,'Courtyard gallery dark corrugated sheet',[x,7.02,2.55],[x,6.33,7.04],.165,darkRoof,.07);
+  // One closed sheet retains the pitch and ribs without overlapping coplanar strips.
+  const sheetCenter=41.98,sheetFront=2.55,sheetRun=4.49,sheetRise=7.02,sheetFall=.69;
+  const roofRib=x=>.018*Math.cos(2*Math.PI*(x-sheetCenter+.08)/.16);
+  const sheetHeight=(x,z)=>sheetRise-sheetFall*(z-sheetFront)/sheetRun+roofRib(x);
+  const gallerySheet=new THREE.BoxGeometry(12.805,.035,sheetRun,320,1,1);
+  const sheetPosition=gallerySheet.attributes.position;
+  for(let i=0;i<sheetPosition.count;i++){
+    const x=sheetPosition.getX(i)+sheetCenter,z=sheetPosition.getZ(i)+sheetFront+sheetRun/2;
+    sheetPosition.setY(i,sheetPosition.getY(i)+sheetHeight(x,z)-sheetRise);
   }
+  gallerySheet.computeVertexNormals();
+  const galleryZinc=mat('#606058',.88,{map:K.M.plaster.map,metalness:.14});
+  mesh('Courtyard gallery dark corrugated sheet',gallerySheet,galleryZinc,sheetCenter,sheetRise,sheetFront+sheetRun/2,galleryRoof);
   for(const x of [36,38.4,40.8,43.2,45.6,48]){
-    K.beam(galleryRoof,'Courtyard gallery exposed timber rafter',[x,6.90,2.55],[x,6.20,7.16],.09,K.M.wood,.14);
+    const rafterHeight=z=>sheetHeight(x,z)-.084;
+    K.beam(galleryRoof,'Courtyard gallery exposed timber rafter',[x,rafterHeight(sheetFront),sheetFront],[x,rafterHeight(7.16),7.16],.09,K.M.wood,.14);
     K.beam(g,'Courtyard gallery slender timber support',[x,4.08,6.02],[x,6.41,6.02],.065,K.M.wood);
   }
 
@@ -648,8 +668,19 @@ export function buildTemple(K) {
    box('Upper stair well red coping',38.95,top,.3,3.1,.1,.2,red);K.blocker(38.95,.3,3.1,.2,y0,top+.05);
    for(const x of [38.23,39.67])wellScreens.push([x,4.55,.3,.66,.82,1,0,0,0]);
    instances('Upper stair well white pierced screens',screenGeometry,entranceLace,wellScreens);
-   box('Temple name board blue face',38.95,5.52,.38,3.4,.82,.12,mat('#2a45a8'));
-   box('Temple name board white edge',38.95,5.52,.45,3.5,.92,.04,whiteTrim);
+   const boardX=38.95,boardY=5.56,boardZ=.327,boardW=3.38,boardH=.82;
+   const boardBack=mat('#777a72',.78,{metalness:.14,map:K.M.plaster.map});
+   const boardFrame=mat('#9b9b90',.77,{metalness:.19});
+   box('Temple name board box',boardX,boardY,boardZ,boardW,boardH,.086,boardBack);
+   box('Temple name board blue face',boardX,boardY,boardZ-.045,boardW-.026,boardH-.026,.012,mat('#2a45a8'));
+   for(const y of [boardY-boardH/2+.011,boardY+boardH/2-.011])
+     box('Temple name board white edge',boardX,y,boardZ-.046,boardW,.022,.016,whiteTrim);
+   for(const x of [boardX-boardW/2+.011,boardX+boardW/2-.011])
+     box('Temple name board white edge',x,boardY,boardZ-.046,.022,boardH-.044,.016,whiteTrim);
+   for(const x of [37.51,40.39]){
+     box('Temple name board mounting foot',x,5.135,.327,.12,.010,.12,boardFrame);
+     box('Temple name board mounting angle',x,5.22,.369,.06,.17,.030,boardFrame);
+   }
    // 15.12.22: white Kannada lettering on the road-side face (the donor line is left off).
    const lettering=canvasMap(1024,(c,S)=>{
      c.fillStyle='#2a45a8';c.fillRect(0,0,S,S);c.fillStyle='#f2f2ee';c.textAlign='center';c.textBaseline='middle';
@@ -661,7 +692,7 @@ export function buildTemple(K) {
      c.font=font(120);c.fillText('ಶ್ರೀ ಕ್ಷೇತ್ರ, ಶಂಕರನಾರಾಯಣ, ಕುಂದಾಪುರ ತಾ॥',W/2,S*.8);
    });
    if(lettering){lettering.wrapS=lettering.wrapT=THREE.ClampToEdgeWrapping;
-     const face=mesh('Temple name board lettering',new THREE.PlaneGeometry(3.3,.76),mat('#ffffff',.8,{map:lettering}),38.95,5.52,.315);face.rotation.y=Math.PI;}}
+     const face=mesh('Temple name board lettering',new THREE.PlaneGeometry(3.3,.76),mat('#ffffff',.8,{map:lettering}),boardX,boardY,boardZ-.052);face.rotation.y=Math.PI;}}
 
   // 15.01.44–15.05.48: a rectangular, open-air circuit, with distinct shrine
   // bays on raised verandas. Extend the inferred rear court to leave a real
@@ -1707,10 +1738,13 @@ export function buildTemple(K) {
   K.blocker(flagX,flagZ,1.68,1.68,.1,1.0);
   K.blocker(flagX,flagZ,.6,.6,1.0,18.7);
   // 15.02.27 / 15.15.51: the pale pole with iron pegs rises from the rear corner of the lamp plinth.
-  const poleX=lampX-.55,poleZ=lampZ-.35;
-  cyl('Separate pale metal pole',poleX,5.3,poleZ,.115,.15,10.35,metalPole,16,true);
+  const poleX=lampX-.55,poleZ=lampZ-.35,poleBottom=.545,poleTop=10.475;
+  const shaftMetal=mat('#b3ab96',.86,{metalness:.15,map:K.M.plaster.map});
+  const collarMetal=mat('#67675c',.81,{metalness:.28});
+  cyl('Separate pale metal pole',poleX,(poleTop+poleBottom)/2,poleZ,.115,.15,poleTop-poleBottom,shaftMetal,16,true);
+  cyl('Pale pole plinth socket',poleX,poleBottom+.032,poleZ,.158,.185,.065,collarMetal,16);
   const poleBands=[];for(let i=0;i<7;i++)poleBands.push([poleX,.9+i*1.25,poleZ,1,1,1]);
-  instances('Pale pole collars',new THREE.CylinderGeometry(.16,.16,.075,16),brass,poleBands);
+  instances('Pale pole collars',new THREE.CylinderGeometry(.16,.16,.075,16),collarMetal,poleBands);
   // Iron climbing pegs are visible on the same pole in 15.02.27 / 15.13.03.
   for(let i=0;i<16;i++){const side=i%2?1:-1,y=1.3+i*.52;
     K.beam(g,'Pale pole iron climbing peg',[poleX+side*.10,y,poleZ],[poleX+side*.39,y+.025,poleZ],.014,dark);}
@@ -1929,9 +1963,7 @@ export function buildTemple(K) {
     box('Service window red dado',(left+right)/2,.87,z+.155,right-left,.5,.02,red);
     box('Service window tiled plinth',(left+right)/2,.31,z+.16,right-left,.62,.03,outlinedPlinth);
   }
-  // User's note with 15.14.44: the bell bay is wider (it runs 1.0 m further into the court,
-  // see the pass at the end), the bell hangs between two stepped white piers and the drum
-  // hangs clear of it beside the right-hand pier.
+  // 15.14.44: the wider bell bay has a dark cast-bronze bell and a drum suspended by its rim.
   const bellX=36.55,bellZ=7.65;
   box('Great bell heavy timber suspension beam',bellX,3.39,7.25,.31,.25,1.6,K.M.wood);
   // User's note: no pier on the court side of the bell; the beam is carried by the rear pier.
@@ -1944,9 +1976,17 @@ export function buildTemple(K) {
   }
   // Preserve the owner's full-size bell and lone rear pier. Only the bell hardware and
   // lower rope ends rise with the floor; the timber beam and upper anchors stay fixed.
-  bell('Great bronze temple bell',bellX,1.19+porticoLift,bellZ,1.10);
+  const bellPatina=K.weatheredMap(81174,(u,v,noise,grit)=>{
+    const wear=noise(5,3)*11+noise(31,23)*6+grit*4;
+    const lowerRim=v>.881?22:0;
+    const groove=[.43,.48,.69,.76].some(y=>Math.abs(v-y)<.0039)?15:0;
+    const polish=16*Math.max(0,noise(3,2));
+    return [146+wear+polish-lowerRim-groove,94+wear+polish-lowerRim-groove,77+wear*.85-lowerRim*.7-groove];
+  },256,256);
+  const greatBellFinish=mat('#ffffff',.67,{map:bellPatina,metalness:.24,side:THREE.DoubleSide});
+  bell('Great bronze temple bell',bellX,1.19+porticoLift,bellZ,1.10,greatBellFinish);
   for(const dx of [-.14,.14]){
-    const handle=mesh('Great bell bronze suspension handle',new THREE.TorusGeometry(.16,.038,10,20),bronze,bellX+dx,2.58+porticoLift,bellZ);handle.rotation.y=dx<0?-.3:.3;
+    const handle=mesh('Great bell bronze suspension handle',new THREE.TorusGeometry(.16,.038,10,20),greatBellFinish,bellX+dx,2.58+porticoLift,bellZ);handle.rotation.y=dx<0?-.3:.3;
   }
   const rope=mat('#b7934c');
   for(let i=0;i<7;i++){
@@ -1963,17 +2003,22 @@ export function buildTemple(K) {
   // The suspended drum is beside the large bell, as in the close-up 15.14.44.
   const drumX=bellX+.8,drumZ=6.6;
   const drum=new THREE.Group();drum.name='Suspended temple drum';drum.position.set(drumX,1.5,drumZ);drum.rotation.x=.62;drum.rotation.z=-.32;drum.scale.setScalar(.72);g.add(drum); // 15.14.44: about 0.75 m across
-  const shell=mesh('Temple drum wooden shell',new THREE.CylinderGeometry(.45,.31,.65,32),K.M.wood,0,0,0,drum);
+  mesh('Temple drum wooden shell',new THREE.CylinderGeometry(.45,.31,.65,32),K.M.wood,0,0,0,drum);
+  const drumHide=mat('#bcb6a7',.88,{map:K.M.plaster.map});
   for(const y of [-.325,.325]){
     const radius=y>0?.45:.31;
-    mesh('Temple drum hide head',new THREE.CylinderGeometry(radius,radius,.025,32),mat('#c5c4b8'),0,y,0,drum);
+    mesh('Temple drum hide head',new THREE.CylinderGeometry(radius,radius,.025,32),drumHide,0,y,0,drum);
     const rim=mesh('Temple drum rim',new THREE.TorusGeometry(radius,.022,8,32),K.M.wood,0,y,0,drum);rim.rotation.x=Math.PI/2;
   }
   for(let i=0;i<22;i++){
     const a=i*Math.PI/11,b=a+.15;
     K.beam(drum,'Temple drum rope lacing',[Math.cos(a)*.456,.325,Math.sin(a)*.456],[Math.cos(b)*.32,-.325,Math.sin(b)*.32],.012,rope);
   }
-  K.beam(g,'Temple drum hanging chain',[drumX,3.89,drumZ],[drumX,1.9,drumZ],.018,dark); // up to the ceiling
+  drum.updateMatrix();
+  const rimAnchors=[-.27,.27].map(x=>new THREE.Vector3(x,.325,-.36).applyMatrix4(drum.matrix));
+  const drumJunction=rimAnchors[0].clone().add(rimAnchors[1]).multiplyScalar(.5).add(new THREE.Vector3(0,.27,0));
+  K.beam(g,'Temple drum hanging chain',[drumJunction.x,3.89,drumJunction.z],drumJunction.toArray(),.018,dark);
+  for(const anchor of rimAnchors)K.beam(g,'Temple drum rim suspension strap',drumJunction.toArray(),anchor.toArray(),.022,dark);
   for(const x of [44.35]){
     bell('Courtyard smaller hanging bell',x,2.60,7.65,.43,mat('#8a7650',.55,{metalness:.55}));
     K.beam(g,'Courtyard smaller bell chain',[x,3.72,7.65],[x,3.12,7.65],.025,dark);
@@ -2000,7 +2045,11 @@ export function buildTemple(K) {
   // underside filled the view with a dark olive slab when one stood beneath it.
   const shelterRoof=box('Small lamp shelter roof',lampX,1.88,lampZ-.88,1.30,.07,1.22,mat('#806852',.9)); // starts at the shaft face, not through it
   shelterRoof.rotation.x=-.07; // (a trailing comment had swallowed this tilt)
-  for(const dx of [-.63,.63])K.beam(g,'Lamp shelter slender leg',[lampX+dx,.1,lampZ-1.47],[lampX+dx,1.94,lampZ-1.47],.025,metalPole);
+  shelterRoof.updateMatrix();
+  for(const side of [-1,1]){
+    const bearing=new THREE.Vector3(side*.60,-.026,-.56).applyMatrix4(shelterRoof.matrix);
+    K.beam(g,'Lamp shelter slender leg',[lampX+side*.63,.1,lampZ-1.47],bearing.toArray(),.025,metalPole);
+  }
   // User's note: no small brass oil lamp here (it stood through the pole's plinth).
 
   // 15.08.04 / 15.08.10 / 15.08.42: lowered stone aisles surround a
@@ -2428,17 +2477,29 @@ export function buildTemple(K) {
   // User-labelled right side of inner sanctum: large horizontal drum,
   // pale cloth wrap, central red band, exposed rope lacing and smaller drum.
   {
-  const drumCloth=mat('#b4aea0'),drumHide=mat('#71543d'),drumRope=mat('#bca47a');
+  const clothMap=K.M.plaster.map;
+  const drumCloth=mat('#9e998b',.95,{map:clothMap}),drumHide=mat('#71543d',.9),drumRope=mat('#bca47a',.9);
+  const wovenBand=mat('#7a423a',.94,{map:clothMap});
   const drum=mesh('Inner sanctum large suspended drum',new THREE.CylinderGeometry(.52,.52,1.65,24),drumHide,32.45,2.15,24.1);drum.rotation.x=Math.PI/2;
   const wrap=mesh('Inner drum pale cloth wrap',new THREE.CylinderGeometry(.535,.535,1.13,24,1,true),drumCloth,32.45,2.15,24.1);wrap.rotation.x=Math.PI/2;
-  const band=mesh('Inner drum red cloth band',new THREE.CylinderGeometry(.544,.544,.18,24,1,true),red,32.45,2.15,24.1);band.rotation.x=Math.PI/2;
+  const band=mesh('Inner drum red cloth band',new THREE.CylinderGeometry(.544,.544,.18,24,1,true),wovenBand,32.45,2.15,24.1);band.rotation.x=Math.PI/2;
+  for(const z of [23.55,23.80,24.42,24.65])mesh('Inner drum cloth binding',new THREE.TorusGeometry(.535,.009,6,24),drumRope,32.45,2.15,z);
   for(let i=0;i<16;i++){
     const a=i*Math.PI/8,b=a+Math.PI/8;
     K.beam(g,'Inner drum end rope lacing',[32.45+Math.cos(a)*.54,2.15+Math.sin(a)*.54,23.29],[32.45+Math.cos(b)*.54,2.15+Math.sin(b)*.54,24.91],.013,drumRope);
   }
   for(const z of [23.5,24.7])K.beam(g,'Inner drum suspension chain',[32.45,3.55,z],[32.45,2.65,z],.025,dark);
-  const smallDrum=mesh('Inner smaller orange-covered drum',new THREE.CylinderGeometry(.23,.23,.9,18),mat('#b35b2b'),32.92,2.42,24.1);smallDrum.rotation.x=Math.PI/2;
-  for(const z of [23.7,24.5])K.beam(g,'Inner small drum red suspension',[32.7,3.4,z],[32.92,2.62,z],.038,red);
+  // The small drum hangs forward and higher, over one end of the large wrap.
+  const smallX=33.09,smallY=2.67,smallZ=24.32;
+  const smallDrum=mesh('Inner smaller orange-covered drum',new THREE.CylinderGeometry(.217,.217,.92,24),drumHide,smallX,smallY,smallZ);smallDrum.rotation.x=Math.PI/2;
+  const orangeCloth=mat('#b46239',.95,{map:clothMap});
+  const smallCloth=mesh('Inner smaller drum orange cloth sleeve',new THREE.CylinderGeometry(.23,.23,.84,24,1,true),orangeCloth,smallX,smallY,smallZ);smallCloth.rotation.x=Math.PI/2;
+  for(const dz of [-.42,.42])mesh('Inner small drum bound cloth hem',new THREE.TorusGeometry(.229,.008,6,24),drumRope,smallX,smallY,smallZ+dz);
+  for(const dz of [-.34,.34]){
+    const z=smallZ+dz;
+    K.beam(g,'Inner small drum red suspension',[32.88,3.55,smallZ+dz*.16],[smallX,smallY+.22,z],.040,wovenBand,.068);
+    mesh('Inner small drum cloth strap',new THREE.TorusGeometry(.228,.012,8,24),wovenBand,smallX,smallY,z);
+  }
   }
   // 15.08.10 looks back across the entrance platform. Unequal bells hang
   // from long dark cords and exposed iron rings, rather than touching the cords.
@@ -3024,7 +3085,7 @@ export function buildTemple(K) {
    }
    for(const c of K.colliders)if(Math.abs(c.bottom-4.08)<.01&&Math.abs(c.top-5.12)<.01&&c.minX>35.5&&c.maxX<47.8&&Math.abs((c.minZ+c.maxZ)/2-Z0)<.05){c.minZ+=DZ;c.maxZ+=DZ;}
    const roofF=(9.3-2.55)/(7.04-2.55);galleryRoof.scale.z=roofF;galleryRoof.position.z=2.55*(1-roofF);
-   floor('Upper gallery floor over the portico',41.65,(6.0+Z1+.13)/2,12.1,Z1+.13-6.0,4.08,oxideFloor);
+   floor('Upper gallery floor over the portico',41.65,(galleryBack+Z1+.13)/2,12.1,Z1+.13-galleryBack,4.08,oxideFloor);
    box('Courtyard portico passage ceiling',39.05,3.885,7.52,2.5,.03,2.9,white);
    scallop('Courtyard portico scalloped arch',39.1,8.58,2.62,3.82,.26,whiteTrim,.43);
    for(const x of [35.6,47.7]){

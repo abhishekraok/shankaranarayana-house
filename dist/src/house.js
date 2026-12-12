@@ -28,6 +28,17 @@ export function buildHouse(K) {
   }
   const timberMap=new THREE.CanvasTexture(oldTimberCanvas);timberMap.colorSpace=THREE.SRGBColorSpace;timberMap.wrapS=timberMap.wrapT=THREE.RepeatWrapping;
   const verandaTimber=new THREE.MeshStandardMaterial({map:timberMap,bumpMap:timberMap,bumpScale:.004,roughness:.9});
+  // Deep oiled timber under the veranda, with short checks and uneven wear
+  // rather than repeating glossy stripes. Keep the roof members' old finish.
+  const shelteredTimberMap=K.weatheredMap(19391,(u,v,noise,grain)=>{
+    const fine=3.0*noise(221,34)+2.9*noise(134,16)+2.3*noise(80,12);
+    const rub=5.5*noise(19,16)+5.0*noise(37,27)+2.6*noise(103,83);
+    const exposed=THREE.MathUtils.smoothstep(noise(38,32)*.56+noise(88,67)*.44,.32,.73);
+    const value=fine+rub+grain*2.3;
+    return [68+value+exposed*19,56+value+exposed*12,50+value+exposed*7];
+  });
+  const shelteredTimber=new THREE.MeshStandardMaterial({map:shelteredTimberMap,bumpMap:shelteredTimberMap,bumpScale:.0017,roughness:.92});
+  const darkDoorTimber=shelteredTimber.clone();darkDoorTimber.color.setRGB(.72,.76,.79);
   // 14.56.30: the veranda lime-wash is a bright mint turquoise.
   K.baseGrime(K.M.aqua,{top:1.6,strength:.45,tint:[.7,.66,.58]});
   const verandaAqua=K.M.aqua.clone();K.baseGrime(verandaAqua,{top:1.5,strength:.35,tint:[.7,.66,.58]});verandaAqua.color.setRGB(.98,1.08,1.02); // 14.31.25 / 14.31.43 / 14.57.08: a pale mint, about #b6e3d7
@@ -50,18 +61,15 @@ export function buildHouse(K) {
   },.3)});
   // The 4:37–4:54 pan follows one continuous limewashed wall. Weathering at
   // ankle and waist height continues across the separate wall and window boxes.
-  const clockWash=new THREE.MeshStandardMaterial({roughness:.96,map:paintedMap(512,(c,n)=>{
-    c.fillStyle='#b7cfc7';c.fillRect(0,0,n,n);
-    let seed=440;const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
-    // UV height repeats every four metres. Concentrate the discoloured
-    // limewash just above the oxide skirting and let it thin out upwards.
-    for(let i=0;i<4400;i++){
-      const x=rand()*n,y=(.85-.37*rand()**3)*n,r=.5+rand()**3*3.1;
-      const a=.07+rand()*.20;
-      c.fillStyle=i%5===0?`rgba(133,85,66,${a})`:`rgba(113,121,100,${a})`;
-      c.beginPath();c.ellipse(x,y,r,r*(.55+rand()*.75),rand()*3,0,Math.PI*2);c.fill();
-    }
-  },.5)});
+  const clockWashMap=K.weatheredMap(440,(u,v,noise,grain)=>{
+    const age=4.1*noise(31,29)+2.7*noise(81,67)+1.6*grain;
+    const damp=THREE.MathUtils.smoothstep(v,.53,.95)*
+      (.34+.27*noise(20,17)+.20*noise(92,13));
+    const wear=THREE.MathUtils.smoothstep(noise(43,39)*.57+noise(129,87)*.43,.37,.77);
+    return [183+age-damp*16+wear*6,202+age-damp*21+wear*5,195+age-damp*20+wear*3];
+  });
+  clockWashMap.repeat.set(.5,.5);
+  const clockWash=new THREE.MeshStandardMaterial({roughness:.96,map:clockWashMap,bumpMap:clockWashMap,bumpScale:.0013});
   clockWash.userData.worldAnchored=true;
   K.baseGrime(clockWash,{top:1.35,strength:.48,tint:[.65,.61,.51]});
   const batches = new Map();
@@ -108,18 +116,18 @@ export function buildHouse(K) {
     }
     if(cursor<z2)b(name+' pier',x,y+h/2,(cursor+z2)/2,t,h,z2-cursor,m,true);
   };
-  function doorX(x,z,width=1.65,y=F,h=2.45,side=1,leaves=true) {
-    detail(x-width/2-.075,y+h/2,z,.15,h,.37,'wood');
-    detail(x+width/2+.075,y+h/2,z,.15,h,.37,'wood');
-    detail(x,y+h+.06,z,width+.3,.18,.4,'wood');
-    detail(x,y+h+.21,z,width+.42,.12,.32,'wood');
+  function doorX(x,z,width=1.65,y=F,h=2.45,side=1,leaves=true,timber='wood',rails='blue') {
+    detail(x-width/2-.075,y+h/2,z,.15,h,.37,timber);
+    detail(x+width/2+.075,y+h/2,z,.15,h,.37,timber);
+    detail(x,y+h+.06,z,width+.3,.18,.4,timber);
+    detail(x,y+h+.21,z,width+.42,.12,.32,timber);
     // Open double shutters sit against the jambs and leave the route clear.
     for(const s of leaves?[-1,1]:[]) {
-      if(side===0){detail(x+s*(width*.75+.10),y+h*.48,z-.21,width*.46,h*.96,.075,'wood');continue;}
+      if(side===0){detail(x+s*(width*.75+.10),y+h*.48,z-.21,width*.46,h*.96,.075,timber);continue;}
       const px=x+s*(width/2+.025),pz=z+side*width*.23;
-      detail(px,y+h*.48,pz,.075,h*.96,width*.46,'wood');
-      detail(px+s*.04,y+h*.35,pz,.05,.08,width*.42,'blue');
-      detail(px+s*.04,y+h*.68,pz,.05,.08,width*.42,'blue');
+      detail(px,y+h*.48,pz,.075,h*.96,width*.46,timber);
+      detail(px+s*.04,y+h*.35,pz,.05,.08,width*.42,rails);
+      detail(px+s*.04,y+h*.68,pz,.05,.08,width*.42,rails);
     }
   }
   function grilleX(x,z,w=1.5,y=F+1.1,h=1.25,reveal='cream',back='wood',bar='blue',recessFromRoom=false) {
@@ -453,9 +461,9 @@ export function buildHouse(K) {
    K.hipRoof(g,'Clock-side room tiled roof',xm,zm,x1-x0+.9,z1-z0+.9,F+h,.9);
    // 4:40–4:43: dark timber wraps all the way through the reveal. The sill
    // is shallow enough to step over from the oxide veranda into the room.
-   for(const z of [9.977,10.923])b('Clock-side room door dark timber jamb',11.86,F+1.15,z,.40,2.3,.085,verandaTimber,true);
-   b('Clock-side room door dark timber head',11.86,F+2.30,10.45,.40,.10,1.03,verandaTimber);
-   floor('Clock-side room worn threshold',11.86,10.45,.39,.87,F+.075,verandaTimber,.075);
+   for(const z of [9.977,10.923])b('Clock-side room door dark timber jamb',11.86,F+1.15,z,.40,2.3,.085,darkDoorTimber,true);
+   b('Clock-side room door dark timber head',11.86,F+2.30,10.45,.40,.10,1.03,darkDoorTimber);
+   floor('Clock-side room worn threshold',11.86,10.45,.39,.87,F+.075,darkDoorTimber,.075);
    const leaf=b('Clock-side room open door leaf',12.3,F+1.12,10.0,.9,2.22,.05,'wood');leaf.rotation.y=-.35;
    // Kept inside the end walls (their ends ran through them at z 8.6 and 12.4) and carried on wall cleats instead of hanging in the air.
    for(const [z,y] of [[9.4,1.2],[11.6,1.6]]){b('Clock-side room storage shelf',14.95,F+y,z,.5,.05,1.2,'wood');
@@ -502,7 +510,7 @@ export function buildHouse(K) {
     b('Sitting window oxide sill surface',cx,bottom+.003,(front+back)/2,1.90,.012,back-front,verandaRed);
     K.blocker(cx,2.08,1.90,.31,F,3.4);
   }
-  doorX(0,2.03,mainDoorWidth,F,2.7,1);
+  doorX(0,2.03,mainDoorWidth,F,2.7,1,true,darkDoorTimber,darkDoorTimber);
   // VCD 3:20–3:22 and the reverse view IMG_20130720_175306 show a low
   // sill across the doorway between the porch and the sunken inner strip.
   const mainSillTop=.225;
@@ -591,16 +599,16 @@ export function buildHouse(K) {
    cable.name='Sitting window hanging wire';g.add(cable);}
   // Layered main-door jambs sit at the threshold, with the leaves open inward.
   for(const s of [-1,1]) {
-    for(let j=0;j<4;j++)b('Main door carved nested jamb',s*(1.08-mainJambInset+j*.067),1.84,1.95-j*.039,.055,2.78+j*.09,.10,verandaTimber);
-    b('Main door broad worn pilaster',s*(1.32-mainJambInset),1.83,1.85,.17,2.85,.18,verandaTimber);
-    for(const y of [.62,.69,.78,3.01,3.10])b('Main door jamb moulding',s*(1.31-mainJambInset),y,1.84,.26,.045,.24,verandaTimber);
+    for(let j=0;j<4;j++)b('Main door carved nested jamb',s*(1.08-mainJambInset+j*.067),1.84,1.95-j*.039,.055,2.78+j*.09,.10,darkDoorTimber);
+    b('Main door broad worn pilaster',s*(1.32-mainJambInset),1.83,1.85,.17,2.85,.18,darkDoorTimber);
+    for(const y of [.62,.69,.78,3.01,3.10])b('Main door jamb moulding',s*(1.31-mainJambInset),y,1.84,.26,.045,.24,darkDoorTimber);
   }
   // veranda-right.jpg: the whole door reveal is dark timber, through the wall's depth.
-  for(const s2 of [-1,1])b('Main door timber reveal',s2*.596,(F+3.15)/2,2.085,.012,3.15-F,.37,verandaTimber);
-  b('Main door timber reveal head',0,3.144,2.085,1.2,.012,.37,verandaTimber);
-  b('Main door deep carved lintel',0,3.27,1.90,2.88-2*mainJambInset,.24,.29,verandaTimber);
-  for(let j=0;j<3;j++)b('Main door lintel layered rim',0,3.38+j*.075,1.88,3.04-2*mainJambInset-j*.12,.06,.31,verandaTimber);
-  const doorBoss=K.cylinder(g,'Main door central carved boss',0,3.27,1.723,.092,.108,.065,verandaTimber,12);doorBoss.rotation.x=Math.PI/2;
+  for(const s2 of [-1,1])b('Main door timber reveal',s2*.596,(F+3.15)/2,2.085,.012,3.15-F,.37,darkDoorTimber);
+  b('Main door timber reveal head',0,3.144,2.085,1.2,.012,.37,darkDoorTimber);
+  b('Main door deep carved lintel',0,3.27,1.90,2.88-2*mainJambInset,.24,.29,darkDoorTimber);
+  for(let j=0;j<3;j++)b('Main door lintel layered rim',0,3.38+j*.075,1.88,3.04-2*mainJambInset-j*.12,.06,.31,darkDoorTimber);
+  const doorBoss=K.cylinder(g,'Main door central carved boss',0,3.27,1.723,.092,.108,.065,darkDoorTimber,12);doorBoss.rotation.x=Math.PI/2;
   // IMG_20130720_175306, looking out: a sunken dark entry strip with
   // raised sitting platforms to either side, not a tall enclosed tunnel.
   // User-labelled 14.49.15/14.49.42: above the right front window,
@@ -690,19 +698,13 @@ export function buildHouse(K) {
    scenic.name='Right front wall landscape calendar';scenic.position.set(4.10,2.50,2.205);g.add(scenic);}
   // IMG_20130720_175306: the lower entrance strip is dark, worn stone,
   // with broad polished patches rather than the tiled veranda surface.
-  const entryCanvas=document.createElement('canvas');entryCanvas.width=entryCanvas.height=256;
-  const entryPaint=entryCanvas.getContext('2d');entryPaint.fillStyle='#373b3a';entryPaint.fillRect(0,0,256,256);
-  for(let i=0;i<170;i++){
-    const x=(i*97)%256,y=(i*157)%256,r=9+i%29;
-    for(const dx of [-256,0,256])for(const dy of [-256,0,256]){
-      const patch=entryPaint.createRadialGradient(x+dx,y+dy,0,x+dx,y+dy,r);
-      patch.addColorStop(0,i%3?'#a6afad16':'#10191b20');patch.addColorStop(1,'#747e7a00');
-      entryPaint.fillStyle=patch;entryPaint.fillRect(x+dx-r,y+dy-r,r*2,r*2);
-    }
-  }
-  const entryMap=new THREE.CanvasTexture(entryCanvas);entryMap.colorSpace=THREE.SRGBColorSpace;
-  entryMap.wrapS=entryMap.wrapT=THREE.RepeatWrapping;entryMap.repeat.set(.48,.48);
-  const innerEntryStone=new THREE.MeshStandardMaterial({map:entryMap,roughness:.48});
+  const entryMap=K.weatheredMap(155306,(u,v,noise,grain)=>{
+    const polish=6*noise(12,13)+5*noise(39,32)+2.7*noise(168,135)+grain*3.0;
+    const speck=THREE.MathUtils.smoothstep(noise(232,210),.39,.82)*7.5;
+    return [54+polish+speck,56+polish+speck,54+polish+speck];
+  },384,384);
+  entryMap.repeat.set(.67,.67);
+  const innerEntryStone=new THREE.MeshStandardMaterial({map:entryMap,bumpMap:entryMap,bumpScale:.0018,roughness:.64});
   floor('Inner entrance dark worn walking strip',0,3.38,2.44,2.66,EL+.006,innerEntryStone,.08);
   for(const s of [-1,1])b('Inner passage plinth face',s*1.21,(EL+F)/2,3.38,.03,F-EL,2.66,riserGrey); // 2.5 cm proud of the red plinth: flush, the two flickered
   // User's notes (game, 2026-10-02): the court pocket and the lowered hall floor are the passage's smooth dark stone.
@@ -732,16 +734,22 @@ export function buildHouse(K) {
     // Broad square foot, layered mouldings and a stout octagonal shaft.
     const postX=side*1.40,postZ=3.71;
     for(const [y,w,h] of [[.831,.66,.082],[.902,.59,.060],[.958,.53,.052],[1.006,.47,.044]])
-      b('Inner entrance timber post stepped foot',postX,y,postZ,w,h,w,verandaTimber);
+      b('Inner entrance timber post stepped foot',postX,y,postZ,w,h,w,shelteredTimber);
     const postProfile=[[.235,0],[.245,.035],[.225,.08],[.218,1.95],
       [.25,1.99],[.25,2.04],[.222,2.075],[.27,2.12],[.27,2.17],
       [.23,2.20],[.29,2.26],[.29,2.31],[.24,2.35]];
-    const innerPost=new THREE.Mesh(new THREE.LatheGeometry(postProfile.map(([r,y])=>new THREE.Vector2(r,y)),8),verandaTimber);
+    const postMesh=new THREE.LatheGeometry(postProfile.map(([r,y])=>new THREE.Vector2(r,y)),8);
+    const postUv=postMesh.attributes.uv,postPos=postMesh.attributes.position;
+    // Use timber metres rather than profile index: a single long shaft span in
+    // LatheGeometry otherwise stretches one narrow strip of the texture.
+    for(let i=0;i<postUv.count;i++)postUv.setY(i,postPos.getY(i)*.66+(side>0?.09:.29));
+    const innerPost=new THREE.Mesh(postMesh,shelteredTimber);
     innerPost.name='Inner entrance stout octagonal timber post';innerPost.position.set(postX,1.02,postZ);
     innerPost.rotation.y=Math.PI/8;innerPost.castShadow=true;innerPost.receiveShadow=true;g.add(innerPost);
-    b('Inner entrance timber post beam seat',postX,3.415,postZ,.59,.13,.59,verandaTimber);
+    b('Inner entrance timber post ceiling bearing',postX,3.4675,postZ,.333,.285,.36,shelteredTimber);
+    b('Inner entrance timber post beam seat',postX,3.415,postZ,.59,.13,.59,shelteredTimber);
     K.blocker(postX,postZ,.48,.48,.79,3.48);
-    for(const y of [3.08,3.18,3.30])b('Inner entrance post capital moulding',side*1.40,y,3.71,.43,.06,.43,verandaTimber);
+    for(const y of [3.08,3.18,3.30])b('Inner entrance post capital moulding',side*1.40,y,3.71,.43,.06,.43,shelteredTimber);
   }
   // User's notes: no leaves at the left doorway; the blue pier and door in front of the God
   // room are gone, so the opening runs on to x 6.325.
@@ -755,9 +763,9 @@ export function buildHouse(K) {
   {const endZ=5.66,windowX=10.36,windowWidth=1.08,sill=.98,head=2.08;
    wallX('East passage front end wall',9.05,11.76,endZ,F,3.1,[{c:windowX,w:windowWidth,bottom:sill,top:head}],clockWash,.12);
    for(const x of [windowX-windowWidth/2,windowX+windowWidth/2])
-     b('Clock-side end window jamb',x,F+(sill+head)/2,endZ,.085,head-sill+.16,.16,verandaTimber);
+     b('Clock-side end window jamb',x,F+(sill+head)/2,endZ,.085,head-sill+.16,.16,darkDoorTimber);
    for(const y of [F+sill,F+head])
-     b('Clock-side end window rail',windowX,y,endZ,windowWidth+.075,.075,.18,verandaTimber);
+     b('Clock-side end window rail',windowX,y,endZ,windowWidth+.075,.075,.18,darkDoorTimber);
    // The top slots are exposed; the hanging fabric falls in front of the
    // bars. From the approach the old assembly read as a bare grille.
    for(let x=windowX-.43;x<=windowX+.44;x+=.107)
@@ -1029,17 +1037,17 @@ export function buildHouse(K) {
   const postPad=new THREE.MeshStandardMaterial({color:'#a08678',roughness:.95});
   for(const x of [-4.02,-1.65,1.65,4.02]) {
     b('Entrance seating post stone foot',x,.77,.36,.44,.04,.44,postPad); // a thin worn pad on the red floor, behind the stone edge
-    b('Entrance seating square timber shaft',x,1.50,.36,.42,1.35,.42,verandaTimber,true);
-    b('Entrance seating narrow square neck',x,2.24,.36,.30,.25,.30,verandaTimber);
-    const cap=new THREE.Mesh(new THREE.LatheGeometry(capitalProfile.map(([r,y])=>new THREE.Vector2(r,y)),8),verandaTimber);
+    b('Entrance seating square timber shaft',x,1.4815,.36,.42,1.387,.42,shelteredTimber);
+    K.blocker(x,.36,.42,.42,1.50-1.35/2,1.50+1.35/2);
+    b('Entrance seating narrow square neck',x,2.24,.36,.30,.272,.30,shelteredTimber);
+    const cap=new THREE.Mesh(new THREE.LatheGeometry(capitalProfile.map(([r,y])=>new THREE.Vector2(r,y)),8),shelteredTimber);
     cap.name='Entrance post sculpted octagonal capital';cap.position.set(x,2.37,.36);cap.rotation.y=Math.PI/8;cap.castShadow=true;cap.receiveShadow=true;g.add(cap);
-    b('Entrance seating post capital',x,3.35,.36,.64,.17,.55,verandaTimber);
+    b('Entrance seating post capital',x,3.35,.36,.64,.17,.55,shelteredTimber);
     K.blocker(x,.36,.42,.42,.75,3.45);
-    // Small stepped shoulder and worn grooves cut the otherwise plain shaft.
-    for(const y of [2.06,2.12,2.33])detail(x,y,.36,.45,.025,.45,verandaTimber);
-    for(const dx of [-.17,.17])detail(x+dx,1.56,.145,.012,1.08,.009,'black');
+    // Worn stepped mouldings at the shoulder. Grain wear is part of the timber finish.
+    for(const y of [2.06,2.12,2.33])detail(x,y,.36,.438,.025,.438,shelteredTimber);
   }
-  b('Entrance inner carved crossbeam',0,3.49,.36,8.75,.25,.30,verandaTimber);
+  b('Entrance inner carved crossbeam',0,3.49,.36,8.75,.25,.30,shelteredTimber);
   // The photographed deep scalloped brackets span the seating bay, not a
   // straight stack of little blocks. Their lowest edge stays above head height.
   const bracket=new THREE.Shape();bracket.moveTo(0,0);bracket.lineTo(1.24,0);bracket.lineTo(1.24,-.14);
@@ -1048,11 +1056,11 @@ export function buildHouse(K) {
   const bracketGeom=new THREE.ExtrudeGeometry(bracket,{depth:.19,bevelEnabled:true,bevelSegments:1,steps:1,bevelSize:.013,bevelThickness:.012});
   for(const x of [-4.02,-1.65,1.65,4.02])for(const side of [-1,1]){
     if(Math.abs(x+side*.7)>4.3)continue;
-    const mesh=new THREE.Mesh(bracketGeom,verandaTimber);mesh.name='Veranda scalloped carved beam bracket';mesh.position.set(x,3.45,.265);mesh.scale.x=side;mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);
+    const mesh=new THREE.Mesh(bracketGeom,shelteredTimber);mesh.name='Veranda scalloped carved beam bracket';mesh.position.set(x,3.45,.265);mesh.scale.x=side;mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);
   }
   for(const x of [-4.02,-1.65,1.65,4.02]){
-    b('Sitting bay transverse ceiling beam',x,3.50,1.17,.27,.21,1.84,verandaTimber);
-    const mesh=new THREE.Mesh(bracketGeom,verandaTimber);mesh.name='Veranda carved transverse bracket';mesh.rotation.y=-Math.PI/2;mesh.position.set(x+.095,3.45,.36);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);
+    b('Sitting bay transverse ceiling beam',x,3.50,1.17,.27,.21,1.84,shelteredTimber);
+    const mesh=new THREE.Mesh(bracketGeom,shelteredTimber);mesh.name='Veranda carved transverse bracket';mesh.rotation.y=-Math.PI/2;mesh.position.set(x+.095,3.45,.36);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);
   }
   // The VCD pan at 4:33–4:36 and the diagonal view from the entrance both
   // see across this bay to the clock-side rail. The pillars stand at the edges.
@@ -1063,11 +1071,12 @@ export function buildHouse(K) {
   floor('Inner entrance platform west end',-4.38,3.05,1.14,1.90,.79,verandaRed,.34);
   b('Inner entrance platform west end riser',-4.965,.62,3.05,.03,.34,1.90,verandaRed);b('Inner entrance platform west end riser',-4.38,.62,4.015,1.14,.34,.03,verandaRed);
   b('Square timber pillar worn foot',-4.6,.84,3.5,.48,.10,.48,passageTimber);
-  {const shaft=b('Courtyard octagonal timber post with turned capital',-4.6,1.64,3.5,.40,1.50,.40,verandaTimber);if(shaft)shaft.name='Courtyard octagonal timber post with turned capital';}
-  for(let i=0;i<8;i++)K.cylinder(g,'Square timber pillar ribbed neck',-4.6,2.425+i*.07,3.5,i%2?.18:.15,i%2?.18:.15,.06,verandaTimber,8);
-  [[.48,3.00],[.62,3.10],[.78,3.20],[.95,3.30]].forEach(([w,y])=>b('Square timber pillar corbel course',-4.6,y,3.5,w,.10,.44,verandaTimber));
+  {const shaft=b('Courtyard octagonal timber post with turned capital',-4.6,1.64,3.5,.40,1.50,.40,shelteredTimber);if(shaft)shaft.name='Courtyard octagonal timber post with turned capital';}
+  K.cylinder(g,'Square timber pillar continuous neck',-4.6,2.6725,3.5,.124,.139,.585,shelteredTimber,8);
+  for(let i=0;i<8;i++)K.cylinder(g,'Square timber pillar ribbed neck',-4.6,2.425+i*.07,3.5,i%2?.18:.15,i%2?.18:.15,.06,shelteredTimber,8);
+  [[.48,3.00],[.62,3.10],[.78,3.20],[.95,3.30]].forEach(([w,y])=>b('Square timber pillar corbel course',-4.6,y,3.5,w,.10,.44,shelteredTimber));
   K.blocker(-4.6,3.5,.44,.44,.79,3.4);
-  K.beam(g,'Entrance right paired pillar ceiling bearer',[-4.6,3.47,3.3],[-4.6,3.47,5.8],.24,passageTimber,.20);
+  K.beam(g,'Entrance right paired pillar ceiling bearer',[-4.6,3.47,3.3],[-4.6,3.47,5.8],.24,shelteredTimber,.274);
   for(const z of [9.0,13.9])courtyardPost(-8.5,z);
   // 14.31.01 / 14.31.14: the east veranda has the same carved timber posts, just inside the blue railing.
   for(const z of [8.4,11.6])courtyardPost(7.6,z);
@@ -1083,37 +1092,47 @@ export function buildHouse(K) {
   // 14.32.31: the raised God-room screen is directly ahead on entering.
   // Keep the three steps beyond the cross-hall walking route at z=5.15.
   const shrineFloor=1.08, screenZ=6.92;
-  const shrineBlue=mat('blue').clone();shrineBlue.color.setRGB(.64,.77,.81);shrineBlue.roughness=.98;
-  const paintCanvas=document.createElement('canvas');paintCanvas.width=paintCanvas.height=512;
-  const paint=paintCanvas.getContext('2d');paint.fillStyle='#36474d';paint.fillRect(0,0,512,512);
-  let gateWearSeed=335;
-  const gateWear=()=>{gateWearSeed=(Math.imul(gateWearSeed,1664525)+1013904223)>>>0;return gateWearSeed/4294967296;};
-  for(let i=0;i<1500;i++){
-    const x=gateWear()*512,y=gateWear()*512;
-    paint.fillStyle=['#716f5840','#182e3830','#82928524','#283c4130'][i%4];
-    paint.fillRect(x,y,1+gateWear()*2,2+gateWear()*20);
-  }
-  const gateMap=new THREE.CanvasTexture(paintCanvas);gateMap.colorSpace=THREE.SRGBColorSpace;gateMap.wrapS=gateMap.wrapT=THREE.RepeatWrapping;
-  const gatePaint=new THREE.MeshStandardMaterial({map:gateMap,bumpMap:gateMap,bumpScale:.009,roughness:1});
+  // 2011 shows the X gate and the side screen painted blue. The exposed wood
+  // is localized to scuffs and edges, while the older film predates that coat.
+  const gateMap=K.weatheredMap(335,(u,v,noise,grain)=>{
+    const fibres=2.3*noise(180,22)+1.4*noise(97,13);
+    const mottling=5.3*noise(29,25)+4.5*noise(66,54)+grain*2.4;
+    const wear=THREE.MathUtils.smoothstep(noise(44,31)*.60+noise(107,68)*.40,.29,.74);
+    return [53+fibres+mottling+wear*33,78+fibres+mottling+wear*10,95+fibres+mottling-wear*10];
+  });
+  const gatePaint=new THREE.MeshStandardMaterial({map:gateMap,bumpMap:gateMap,bumpScale:.0018,roughness:.91});
+  const shrineBlue=gatePaint.clone();shrineBlue.color.setRGB(1.04,1.13,1.16);
+  const gateFootPaint=gatePaint.clone();gateFootPaint.color.setRGB(1.16,1.05,.84);
+  const godRoomPostTimber=shelteredTimber.clone();godRoomPostTimber.color.setRGB(.80,.81,.78);
   const shrineTimber=mat('wood').clone();shrineTimber.color.setRGB(.60,.60,.57);
   const shrineWhite=mat('plaster').clone();shrineWhite.color.set('#f3f3ef');
   // Family VCD 03:28–03:33: warm pale risers sit between broad red oxide
   // nosings, with a red plinth band beneath the lowest pale face.
   const shrineRiser=shrineWhite.clone();shrineRiser.color.set('#d4bb9e');
+  const shrineOxideMap=K.weatheredMap(37330,(u,v,noise,grain)=>{
+    const wear=9*noise(26,20)+4*noise(115,96)+grain*2.1;
+    return [110+wear,57+wear*.75,50+wear*.64];
+  },384,384);
+  const shrineOxide=new THREE.MeshStandardMaterial({map:shrineOxideMap,bumpMap:shrineOxideMap,bumpScale:.0016,roughness:.83});
+  const shrineTread=shrineOxide.clone();shrineTread.color.setRGB(.59,.73,.77);shrineTread.roughness=.72;
   const shrineNosing=.06;
+  function godRoomStep(z,top){
+    floor('God room red stair tread',0,z,1.82,.36,top,shrineOxide,shrineNosing);
+    g.children.at(-1).material=[shrineOxide,shrineOxide,shrineTread,shrineOxide,shrineOxide,shrineOxide];
+  }
   floor('Shrine raised floor',0,8.48,4.15,3.24,shrineFloor,'red',.63);
   for(let i=0;i<3;i++){
     const z=5.68+i*.36,top=F+(i+1)*.21;
     b('God room pale stair riser',0,(F+top-shrineNosing)/2,z+.18,1.78,top-F-shrineNosing,.36,shrineRiser);
-    floor('God room red stair tread',0,z+.18,1.82,.36,top,'red',shrineNosing);
+    godRoomStep(z+.18,top);
   }
-  floor('God room threshold',0,6.84,1.84,.24,shrineFloor,'red',.08);
+  floor('God room threshold',0,6.84,1.84,.24,shrineFloor,shrineOxide,.08);
   // The grey pocket now runs across the God room front at .075: one more step up to the
   // old stair foot. (The cheeks and the platform masonry are carried down to it below.)
   const stairBaseTop=.235;
-  b('God room red oxide stair base',0,(stairBaseTop+.075)/2,5.5,1.78,stairBaseTop-.075,.36,verandaRed);
+  b('God room red oxide stair base',0,(stairBaseTop+.075)/2,5.5,1.78,stairBaseTop-.075,.36,shrineOxide);
   b('God room lowest pale stair riser',0,(F-shrineNosing+stairBaseTop)/2,5.5,1.78,F-shrineNosing-stairBaseTop,.36,shrineRiser);
-  floor('God room red stair tread',0,5.5,1.82,.36,F,'red',shrineNosing);
+  godRoomStep(5.5,F);
   for(const side of [-1,1]){
     // White layered masonry carries the two side bays and heavy posts. 14.52.11: the platform fronts
     // stand back from the stair foot, so the outer side of each cheek shows (as far as the posts allow).
@@ -1130,11 +1149,11 @@ export function buildHouse(K) {
     cheek.moveTo(.06,EL);cheek.lineTo(1.39,EL);cheek.lineTo(1.39,1.08);cheek.lineTo(.90,1.08);
     cheek.bezierCurveTo(.72,1.08,.52,.99,.375,.955);cheek.absarc(.32,.86,.11,Math.PI/3,3.9,false);
     cheek.absarc(.20,.57,.17,Math.PI/3,4.36,false);cheek.lineTo(.06,.41);cheek.closePath();
-    const cheekMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(cheek,{depth:.30,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.025,bevelThickness:.025,curveSegments:20}),mat('red'));
+    const cheekMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(cheek,{depth:.30,bevelEnabled:true,bevelSegments:3,steps:1,bevelSize:.025,bevelThickness:.025,curveSegments:20}),shrineOxide);
     cheekMesh.name='God room curved red stair cheek';cheekMesh.rotation.y=-Math.PI/2;cheekMesh.position.set(side*1.06+.15,0,5.42);g.add(cheekMesh);
     for(const [sx,sy,r] of [[.20,.57,.175],[.32,.86,.115]]){
-      const scroll=K.cylinder(g,'God room stair cheek scroll',side*1.06,sy,5.42+sx,r,r,.39,'red',28);scroll.rotation.z=Math.PI/2;
-      const eye=K.cylinder(g,'God room stair cheek scroll eye',side*1.06,sy,5.42+sx,r*.3,r*.3,.43,'red',16);eye.rotation.z=Math.PI/2;
+      const scroll=K.cylinder(g,'God room stair cheek scroll',side*1.06,sy,5.42+sx,r,r,.39,shrineOxide,28);scroll.rotation.z=Math.PI/2;
+      const eye=K.cylinder(g,'God room stair cheek scroll eye',side*1.06,sy,5.42+sx,r*.3,r*.3,.43,shrineOxide,16);eye.rotation.z=Math.PI/2;
     }
     const panel=new THREE.Shape(),px=v=>-side*v; // mirrored per side so the face normal points away from the stair
     panel.moveTo(px(.33),.275);panel.lineTo(px(1.39),.275);panel.lineTo(px(1.39),.91);panel.lineTo(px(.92),.91);
@@ -1144,18 +1163,23 @@ export function buildHouse(K) {
     panelMesh.name='God room stair cheek white side panel';panelMesh.rotation.y=side*Math.PI/2;panelMesh.position.set(side*1.239,0,5.42);g.add(panelMesh);
     K.blocker(side*1.06,6.115,.35,1.39,EL,1.12);
     b('God room white half wall',side*1.45,1.805,screenZ,1.36,1.45,.22,shrineWhite,true); // god-room.jpg: wall and dado 1.44 m against the gate
-    b('God room red oxide wall base',side*1.45,1.31,screenZ-.02,1.35,.46,.24,'red');
+    b('God room red oxide wall base',side*1.45,1.31,screenZ-.02,1.35,.46,.24,shrineOxide);
     // Open grilles, with daylight between real slats rather than a painted panel.
     for(const y of [2.58,3.07,3.55])b('God room blue grille rail',side*1.45,y,screenZ-.055,1.46,.095,.13,shrineBlue);
     for(let x=.80;x<=2.12;x+=.147)b('God room blue grille slat',side*x,3.065,screenZ-.06,.055,1.03,.08,shrineBlue);
     K.blocker(side*1.45,screenZ,1.46,.16,2.50,3.60);
     // The photo's outer posts are stout, square and forward of the screen.
-    b('God room dark square post',side*2.25,2.12,6.50,.35,2.10,.42,shrineTimber,true);
-    b('God room post foot',side*2.25,1.15,6.50,.48,.20,.52,shrineTimber);
-    for(let j=0;j<5;j++)b('God room stepped post capital',side*2.25,3.19+j*.072,6.50,.40+j*.10,.082,.44+j*.075,shrineTimber);
-    b('God room broad timber capital',side*2.25,3.57,6.50,1.04,.22,.93,shrineTimber);
-    K.cylinder(g,'God room slender red support',side*1.58,2.44,6.50,.028,.032,2.79,'red',10);
-    K.cylinder(g,'God room support stone foot',side*1.58,1.11,6.50,.085,.09,.07,'paleStone',12);
+    b('God room dark square post',side*2.25,2.12,6.50,.35,2.10,.42,godRoomPostTimber,true);
+    b('God room post foot',side*2.25,1.15,6.50,.48,.20,.52,godRoomPostTimber);
+    for(let j=0;j<5;j++)b('God room stepped post capital',side*2.25,3.19+j*.072,6.50,.40+j*.10,.082,.44+j*.075,godRoomPostTimber);
+    b('God room broad timber capital',side*2.25,3.57,6.50,1.04,.22,.93,godRoomPostTimber);
+    const propX=side*1.58,propBase=1.133,propTop=3.835;
+    K.cylinder(g,'God room slender red support',propX,(propBase+propTop)/2,6.50,
+      .028,.032,propTop-propBase,shrineOxide,12);
+    K.cylinder(g,'God room support stone foot',propX,1.11,6.50,.085,.09,.07,edgeStone,12);
+    // A short timber saddle reaches the underside of the entrance tie beam.
+    K.beam(g,'God room red support timber saddle',[propX,3.85,6.475],[propX,3.929,6.75],
+      .093,godRoomPostTimber,.095);
     b('God room blue upper louver frame',side*1.44,3.77,screenZ,.86,.31,.12,shrineBlue);
     for(let j=0;j<3;j++)b('God room upper louver slit',side*1.44,3.68+j*.09,screenZ-.075,.70,.042,.07,shrineTimber);
   }
@@ -1186,8 +1210,8 @@ export function buildHouse(K) {
   // X panel roughly square) and each grille beside it is wider than one leaf.
   for(const x of [-.68,.68])b('God room blue door jamb',x,2.30,screenZ-.04,.18,2.56,.24,gatePaint,true);
   b('God room blue lintel',0,3.58,screenZ-.04,1.55,.20,.24,gatePaint);
-  b('God room worn blue gate sill',0,1.118,screenZ-.04,1.55,.075,.24,gatePaint);
-  b('God room plain blue upper panel',0,3.82,screenZ,1.0,.29,.16,shrineBlue);
+  b('God room worn blue gate sill',0,1.118,screenZ-.04,1.55,.075,.24,gateFootPaint);
+  b('God room plain blue upper panel',0,3.82,screenZ,1.54,.29,.16,shrineBlue);
   for(const side of [-1,1]){
     const cx=side*.30,leafW=.59,low=1.14,high=3.47;
     for(const x of [cx-leafW/2+.035,cx+leafW/2-.035])b('God room gate upright',x,(low+high)/2,screenZ-.09,.07,high-low,.085,gatePaint);
@@ -1201,18 +1225,23 @@ export function buildHouse(K) {
     }
   }
   K.blocker(0,screenZ,1.20,.15,shrineFloor,3.5);
-  b('God room iron latch',0,2.26,screenZ-.17,.23,.035,.035,'metal');
+  const gateIron=new THREE.MeshStandardMaterial({color:'#403e38',roughness:.80,metalness:.21});
+  b('God room gate latch mounting plate',.016,2.26,screenZ-.147,.263,.059,.026,gateIron);
+  b('God room iron latch',0,2.26,screenZ-.166,.23,.028,.033,gateIron);
   b('God room worn centre door strip',0,2.25,screenZ-.15,.024,2.14,.02,shrineTimber);
   // Photograph-right is -X when looking into the house.
   // god-room.jpg: against the dado beside the gate, clear of the slender red post: a broad shallow dish of weathered
   // stone (about #64534a in the porch shade, half the white wall's value) holding a rough dark brown lump (#46332a).
   const dishStone=new THREE.MeshStandardMaterial({color:'#6e5b4e',roughness:1}),dishLump=new THREE.MeshStandardMaterial({color:'#5a4332',roughness:1});
-  K.cylinder(g,'God room grinding bowl',-1.22,1.14,6.50,.26,.19,.12,dishStone,20);
-  K.cylinder(g,'God room bowl hollow',-1.22,1.2,6.50,.215,.215,.008,dishStone,20);
+  const godRoomBowlProfile=[[0,0],[.133,0],[.18,.010],[.215,.043],[.252,.093],[.259,.113],[.248,.123],
+    [.230,.112],[.206,.081],[.170,.062],[.116,.057],[0,.057]];
+  const bowl=new THREE.Mesh(new THREE.LatheGeometry(godRoomBowlProfile.map(([r,y])=>new THREE.Vector2(r,y)),28),dishStone);
+  bowl.name='God room grinding bowl';bowl.position.set(-1.22,shrineFloor-.002,6.50);
+  bowl.castShadow=bowl.receiveShadow=true;g.add(bowl);
   const lumpGeo=new THREE.SphereGeometry(.15,16,12);{const p=lumpGeo.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i),k=1+.16*Math.sin(x*23+y*11+2.2)+.10*Math.sin(z*29+x*7);p.setXYZ(i,x*k,Math.max(-.05,y*k*.85),z*k);}lumpGeo.computeVertexNormals();}
   const grindingStone=new THREE.Mesh(lumpGeo,dishLump); // a rounded lump, not the twelve flat faces of the old stand-in
-  grindingStone.name='God room grinding stone';grindingStone.position.set(-1.27,1.235,6.53);grindingStone.scale.set(1.15,.72,.95);grindingStone.castShadow=true;g.add(grindingStone);
-  {const small=new THREE.Mesh(lumpGeo,dishLump);small.name='God room grinding stone';small.position.set(-1.12,1.225,6.45);small.scale.set(.62,.5,.7);small.rotation.y=1.9;small.castShadow=true;g.add(small);}
+  grindingStone.name='God room grinding stone';grindingStone.position.set(-1.27,1.168,6.53);grindingStone.scale.set(1.15,.72,.95);grindingStone.castShadow=true;g.add(grindingStone);
+  {const small=new THREE.Mesh(lumpGeo,dishLump);small.name='God room grinding stone';small.position.set(-1.12,1.159,6.45);small.scale.set(.62,.5,.7);small.rotation.y=1.9;small.castShadow=true;g.add(small);}
   // User's note: no desk beside the God-room approach.
   // Low corrugated side coverings frame this view under heavy timber beams.
   const entryRoof=new THREE.Group();entryRoof.name='God room entrance roof framing';g.add(entryRoof);K.roofs.push(entryRoof);
@@ -2631,15 +2660,15 @@ export function buildHouse(K) {
   // In the left bay the bench and chair stand against the transverse end wall.
   // 14.56.22 / 14.56.30: seat ~0.46 m above the bay, arms ~0.71 m,
   // exposed back uprights ~1.0 m; no broad back panel. Keep its placement.
-  b('Entrance-left wooden bench',3.60,1.22,.86,.37,.07,1.28,verandaTimber);
-  for(const z of [.35,1.36])b('Entrance-left bench leg',3.60,.98,z,.26,.44,.065,verandaTimber);
-  b('Entrance-left chair seat',3.78,1.25,1.67,.62,.075,.57,verandaTimber);
-  for(const x of [3.52,4.04])for(const z of [1.43,1.91])b('Entrance-left chair leg',x,1.0,z,.061,.51,.061,verandaTimber);
+  b('Entrance-left wooden bench',3.60,1.22,.79,.37,.07,1.14,shelteredTimber);
+  for(const z of [.35,1.302])b('Entrance-left bench leg',3.60,.98,z,.26,.46,.065,shelteredTimber);
+  b('Entrance-left chair seat',3.78,1.25,1.67,.62,.075,.57,shelteredTimber);
+  for(const x of [3.52,4.04])for(const z of [1.43,1.91])b('Entrance-left chair leg',x,1.0,z,.061,.51,.061,shelteredTimber);
   for(const z of [1.42,1.92]){
-    b('Entrance-left chair tall back upright',4.06,1.455,z,.055,.69,.055,verandaTimber);
-    b('Entrance-left chair arm',3.74,1.50,z,.69,.06,.075,verandaTimber);
-    b('Entrance-left chair front arm support',3.48,1.38,z,.05,.21,.05,verandaTimber);
-    b('Entrance-left chair lower stretcher',3.78,.91,z,.55,.045,.045,verandaTimber);
+    b('Entrance-left chair tall back upright',4.06,1.455,z,.055,.69,.055,shelteredTimber);
+    b('Entrance-left chair arm',3.74,1.50,z,.69,.06,.075,shelteredTimber);
+    b('Entrance-left chair front arm support',3.48,1.38,z,.05,.21,.05,shelteredTimber);
+    b('Entrance-left chair lower stretcher',3.78,.91,z,.55,.045,.045,shelteredTimber);
   }
   K.blocker(3.80,1.67,.75,.64,.75,1.84);
   K.blocker(3.60,.86,.38,1.28,.75,1.25);
@@ -2696,20 +2725,31 @@ export function buildHouse(K) {
      }
      K.blocker(seatX,seatZ,width,length,F,F+.68);
    }
-   // The blue-grey cover conceals what is on the rear bench. Its hem rests
-   // on the seat and its far edge lies against the wall.
-   const cover=new THREE.PlaneGeometry(1,1,36,24),cp=cover.attributes.position;
+   // The VCD shows a dull cloth over a low bundle on the rear bench. Leave the
+   // frame and legs visible and let the near hem fall over the seat's edge.
+   const coverMap=K.weatheredMap(2817,(u,v,noise,grain)=>{
+     const weave=(Math.sin(u*2*Math.PI*126)+Math.sin(v*2*Math.PI*129))*.78;
+     const wear=3.1*noise(35,28)+1.9*grain+weave;
+     return [104+wear,121+wear,128+wear];
+   },384,384);
+   const cover=new THREE.PlaneGeometry(1,1,40,26),cp=cover.attributes.position;
    for(let i=0;i<cp.count;i++){
      const u=cp.getX(i)+.5,v=cp.getY(i)+.5;
-     const ends=THREE.MathUtils.smoothstep(u,0,.13)*THREE.MathUtils.smoothstep(1-u,0,.19);
-     const height=v<.77?THREE.MathUtils.smoothstep(v,0,.77):1-.20*(v-.77)/.23;
-     const crease=Math.sin(19*u+v*3)+.47*Math.sin(38*u-3*v);
-     cp.setXYZ(i,10.997+.60*v+.029*crease*Math.sin(v*2.8),
-       seatY+.035+height*(.77+.063*Math.sin(7*u)-.12*u)*ends,
-       11.78+1.68*u+.032*Math.sin(v*3+u*6));
+     const exposedWidth=THREE.MathUtils.smoothstep(u,0,.15)*THREE.MathUtils.smoothstep(1-u,0,.22);
+     const shape=THREE.MathUtils.smoothstep(v,.06,.72)*(1-.15*THREE.MathUtils.smoothstep(v,.74,1));
+     const highSide=.40+.14*Math.exp(-(((u-.34)/.24)**2))+.043*Math.sin(u*7.4);
+     const ripple=(Math.sin(23*u+v*3.6)*.021+Math.sin(46*u-v*4)*.009)*Math.sin(v*Math.PI*.90);
+     const hem=.073*(1-THREE.MathUtils.smoothstep(v,0,.12));
+     const overSeat=Math.max(0,(v-.134)/.866);
+     const clothX=seatX-width/2-.018+.668*overSeat**1.11+.010*Math.sin(30*u)*Math.sin(v*Math.PI);
+     cp.setXYZ(i,clothX,
+       seatY+.042+exposedWidth*(shape*highSide+ripple)-hem,
+       11.78+1.68*u+.018*Math.sin(13*u+v*5)*v);
    }
    cover.computeVertexNormals();
-   const coverMesh=new THREE.Mesh(cover,new THREE.MeshStandardMaterial({color:'#637a7d',roughness:1,side:THREE.DoubleSide}));
+   const coverMesh=new THREE.Mesh(cover,new THREE.MeshStandardMaterial({
+     map:coverMap,bumpMap:coverMap,bumpScale:.0012,roughness:1,side:THREE.DoubleSide
+   }));
    coverMesh.name='Grey-blue cover on the rear clock-side bench';coverMesh.castShadow=coverMesh.receiveShadow=true;g.add(coverMesh);
    const clothMap=paintedMap(128,(c,n)=>{
      c.fillStyle='#b4aab3';c.fillRect(0,0,n,n);

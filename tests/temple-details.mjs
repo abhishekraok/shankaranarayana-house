@@ -20,7 +20,8 @@ async function load(path) {
 }
 const {createKit} = await load('../dist/src/kit.js');
 const {buildTemple} = await load('../dist/src/temple.js');
-const temple = buildTemple(createKit());
+const kit = createKit();
+const temple = buildTemple(kit);
 temple.updateMatrixWorld(true);
 
 function all(name) {
@@ -29,6 +30,8 @@ function all(name) {
   return objects;
 }
 const bounds = object => new THREE.Box3().setFromObject(object);
+const near = (a, b, tolerance = 1e-5) => Math.abs(a - b) < tolerance;
+const beamEnd = (beam, sign) => beam.localToWorld(new THREE.Vector3(0, sign * beam.geometry.parameters.height / 2, 0));
 
 const friezes = all('Courtyard portico passage frieze');
 const panels = all('Courtyard portico passage relief panel');
@@ -84,6 +87,95 @@ for (const name of ['Upper gallery front bridge', 'Upper gallery stair landing']
   assert.notEqual(deck.material[floor.face.materialIndex], ceilingFinish, 'Gallery deck retains its oxide walking surface');
   assert.ok(Math.abs(floor.point.y - 4.08) < 1e-5);
 }
+const bridge = bounds(temple.getObjectByName('Upper gallery front bridge'));
+const landing = bounds(temple.getObjectByName('Upper gallery stair landing'));
+const gallery = bounds(all('Upper gallery main floor').find(floor => bounds(floor).max.x > 42));
+const sideStrip = bounds(temple.getObjectByName('Upper gallery stair-side strip'));
+const extension = bounds(temple.getObjectByName('Upper gallery floor over the portico'));
+const firstTread = bounds(temple.getObjectByName('Temple gallery access stair tread 1'));
+const lastTread = bounds(temple.getObjectByName('Temple gallery access stair tread 22'));
+assert.ok([bridge, landing].every(deck => near(deck.min.x, gallery.max.x) && near(deck.max.x, sideStrip.min.x)), 'Gallery decks butt the stairwell edges');
+assert.ok(near(bridge.max.z, firstTread.min.z) && near(lastTread.max.z, landing.min.z), 'Stairs have continuous contact with the bridge and landing');
+assert.ok(near(landing.max.z, extension.min.z), 'Upper landing joins the extension without a coplanar overlap');
+for (const part of [...all('Rear carved column shaft'), ...all('Rear carved column abacus'), ...all('Rear carved column corbel')]) {
+  assert.ok(bounds(part).max.x < landing.min.x - .03, 'Carved supports stay outside the handrail and upper steps');
+}
+for (const pier of all('Rear carved column foot')) assert.ok(near(bounds(pier).min.y, .85), 'Rear pier feet bear on the marble ledge');
+for (const pier of all('Rear carved column abacus')) assert.ok(near(bounds(pier).max.y, 3.886), 'Rear pier capitals reach the whitewashed soffit');
+
+const gallerySheet = all('Courtyard gallery dark corrugated sheet');
+assert.equal(gallerySheet.length, 1, 'Corrugations are covered by one continuous solid');
+const roofRay = (x, y, z, vertical) => new THREE.Raycaster(new THREE.Vector3(x, y, z), new THREE.Vector3(0, vertical, 0));
+for (const z of [7.15, 9.5, 13.7]) {
+  for (let i = 0; i < 79; i++) {
+    const x = 35.74 + .16 * i;
+    const top = roofRay(x, 8, z, -1).intersectObjects(gallerySheet)[0];
+    const underside = roofRay(x, 6, z, 1).intersectObjects(gallerySheet)[0];
+    assert.ok(top && underside && near(top.point.y - underside.point.y, .035), 'The former seams are closed on both faces of the sheet');
+  }
+}
+for (const rafter of all('Courtyard gallery exposed timber rafter')) {
+  const top = roofRay(rafter.position.x, 8, 9.5, -1).intersectObject(rafter)[0];
+  const underside = roofRay(rafter.position.x, 6, 9.5, 1).intersectObjects(gallerySheet)[0];
+  assert.ok(top.point.y >= underside.point.y && top.point.y < underside.point.y + .012, 'The rafter bears the closure without poking through it');
+}
+
+const board = temple.getObjectByName('Temple name board box');
+const boardBox = bounds(board);
+const feet = all('Temple name board mounting foot').map(bounds);
+const angles = all('Temple name board mounting angle').map(bounds);
+const coping = all('Upper stair well red coping').map(bounds).find(box => box.max.x - box.min.x > 3);
+assert.equal(feet.length, 2);
+for (const [i, foot] of feet.entries()) {
+  assert.ok(near(foot.min.y, coping.max.y) && foot.min.z > coping.min.z && foot.max.z < coping.max.z, 'The board feet sit on the red coping');
+  assert.ok(angles[i].intersectsBox(boardBox) && angles[i].intersectsBox(foot), 'Both angles bridge the enclosure to its feet');
+}
+for (const from of [-1, 1]) {
+  const center = boardBox.getCenter(new THREE.Vector3());
+  center.z += from * .7;
+  const ray = new THREE.Raycaster(center, new THREE.Vector3(0, 0, -from));
+  const face = ray.intersectObjects([board, ...all('Temple name board blue face'), ...all('Temple name board lettering')])[0];
+  assert.equal(face?.object.name, from < 0 ? 'Temple name board lettering' : 'Temple name board box');
+}
+
+const frontWall = all('Entrance upper enclosed room wall');
+const windowBars = all('Upper hall white horizontal window bars');
+const windowParts = [...frontWall, ...windowBars, ...all('Entrance upper timber window frame')];
+for (const x of [42.7, 45]) {
+  const fromInside = new THREE.Raycaster(new THREE.Vector3(x, 5.32, 5.2), new THREE.Vector3(0, 0, -1));
+  assert.equal(fromInside.intersectObjects(windowParts).length, 0, 'Daylight passes between the upper window bars');
+  assert.ok(kit.colliders.some(collider => collider.minX < x && collider.maxX > x && collider.minZ < 4.28 && collider.maxZ > 4.28 && collider.top > 5.32), 'The existing wall collision keeps the window unavailable to walkers');
+}
+const betweenWindows = new THREE.Raycaster(new THREE.Vector3(43.85, 5.32, 5.2), new THREE.Vector3(0, 0, -1));
+assert.equal(betweenWindows.intersectObjects(windowParts)[0]?.object.name, 'Entrance upper enclosed room wall');
+
+const pole = bounds(temple.getObjectByName('Separate pale metal pole'));
+const plinth = bounds(temple.getObjectByName('Lamp dark lower plinth'));
+assert.ok(near(pole.min.y, plinth.max.y), 'Peg pole bears on the lamp plinth');
+const lampRoof = temple.getObjectByName('Small lamp shelter roof');
+for (const leg of all('Lamp shelter slender leg')) {
+  const tip = lampRoof.worldToLocal(beamEnd(leg, 1));
+  assert.ok(Math.abs(tip.x) < .65 && Math.abs(tip.z) < .61 && tip.y > -.035 && tip.y < .035, 'Each canopy leg ends inside the timber bearing');
+}
+
+const drum = temple.getObjectByName('Suspended temple drum');
+const chainLow = beamEnd(temple.getObjectByName('Temple drum hanging chain'), 1);
+const straps = all('Temple drum rim suspension strap');
+assert.equal(straps.length, 2);
+for (const strap of straps) {
+  assert.ok(beamEnd(strap, -1).distanceTo(chainLow) < 1e-5, 'Both straps join the hanging chain');
+  const rim = drum.worldToLocal(beamEnd(strap, 1));
+  assert.ok(near(Math.hypot(rim.x, rim.z), .45) && near(rim.y, .325), 'Strap attaches at the drum rim');
+}
+const innerWrap = temple.getObjectByName('Inner drum red cloth band');
+const smallWrap = temple.getObjectByName('Inner smaller drum orange cloth sleeve');
+const drumGap = Math.hypot(innerWrap.position.x - smallWrap.position.x, innerWrap.position.y - smallWrap.position.y);
+assert.ok(drumGap > innerWrap.geometry.parameters.radiusTop + smallWrap.geometry.parameters.radiusTop + .015, 'The sanctum drums hang near each other with clearance');
+for (const strap of all('Inner small drum red suspension')) {
+  const bottom = beamEnd(strap, 1);
+  assert.ok(near(bottom.y, smallWrap.position.y + .22) && near(bottom.x, smallWrap.position.x), 'Small drum is carried by the bands around its sleeve');
+}
+
 const facade = bounds(temple.getObjectByName('Inner doorway overhead wall'));
 const canopies = [...all('Inner veranda flat cornice'), ...all('Inner central entrance projecting canopy')];
 for (const canopy of canopies) {
@@ -123,4 +215,4 @@ for (const [dx, dz] of [[0, 0], [-1.3, 0], [1.3, 0], [0, 1.6]]) {
   assert.equal(hit?.object, water, 'Grass and coping stay clear of the open basin');
 }
 assert.equal(down(0, 1.83).intersectObjects([water, copingLedge])[0]?.object, copingLedge, 'The inner ledge sits below the rim and above the water');
-console.log('Temple details passed: portico and shrine supports, soffit joins, tower and pier bearings, and recessed pond.');
+console.log('Temple details passed: shrine supports, gallery joins, board and drum mounts, windows, lamp bearings, and recessed pond.');
