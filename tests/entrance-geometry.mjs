@@ -34,8 +34,8 @@ for(let degrees=-90;degrees<=90;degrees+=3)for(const rise of [0,.08]){
   assert.ok(ray.intersectObjects(horizon,false).length>0,`Distant tree coverage at ${degrees} degrees, rise ${rise}`);
 }
 const main=await fs.readFile(new URL('../dist/src/main.js',import.meta.url),'utf8');
-const navigation=main.slice(main.indexOf('function inside('),main.indexOf('function lookAt('));
-const {collision,supportY,blockedRise}=new Function('K','THREE','farZinv',navigation+';return {collision,supportY,blockedRise};')(K,THREE,farZinv);
+const navigation=main.slice(main.indexOf('function lakeCameraLift('),main.indexOf('function lookAt('));
+const {collision,supportY,blockedRise,lakeCameraLift}=new Function('K','THREE','farZinv',navigation+';return {collision,supportY,blockedRise,lakeCameraLift};')(K,THREE,farZinv);
 // lane-right / 14.46.51 / 15.14.02: keep the cottage's tiled hip behind a low sheet
 // awning; the higher salmon block has a supported flat parapet roof and black tank.
 const laneRoofReview={references:['lane-right','14.46.51','15.14.02','15.11.58'],minimumAwningClearance:Infinity,maximumRafterBearingGap:0};
@@ -103,11 +103,13 @@ for(let i=0;i<trunkBatch.count;i++){
 const westVisuals=[westBelt,landscape.getObjectByName('grass and weeds along wild banks')];
 for(let z=-35.6;z<=-11.6;z+=.4){
   const width=2.6+.2*Math.sin((z+11.25)*.48),west=-7.25-width;
-  assert.ok(width>=2.4&&width<=2.8&&Math.abs(supportY(-8,z,0))<.001,'Road remains on existing supported ground');
+  const rise=x=>1.38*Math.max(0,(x+9.9)/4.7-(z-farZ(-37.83))/4.8);
+  assert.ok(width>=2.4&&width<=2.8&&Math.abs(supportY(-8,z,1.38)-rise(-8))<.001,'Road stays level until the far bank return');
   for(const x of [west+.24,(west-7.25)/2,-7.49]){
-    assert.ok(!collision(x,z,0)&&!blockedRise(x,z,0),'Vehicle-width route is walkable without new collision/support data');
+    const feet=rise(x);
+    assert.ok(!collision(x,z,feet)&&!blockedRise(x,z,feet),'Vehicle-width route is walkable');
     for(let j=0;j<8;j++){
-      const a=j*Math.PI/4,ray=new THREE.Raycaster(new THREE.Vector3(x+.22*Math.cos(a),.06,z+.22*Math.sin(a)),new THREE.Vector3(0,1,0),0,2.10);
+      const a=j*Math.PI/4,ray=new THREE.Raycaster(new THREE.Vector3(x+.22*Math.cos(a),feet+.06,z+.22*Math.sin(a)),new THREE.Vector3(0,1,0),0,2.10);
       assert.equal(ray.intersectObjects(westVisuals,true).length,0,'Foliage and weeds clear the physical walking capsule');
     }
   }
@@ -1220,6 +1222,55 @@ assert.ok(pavilionMiddle.x>0&&pavilionMiddle.x<1,'Pavilion lies right in the mid
 assert.ok(pavilionRight.x<0&&pavilionRight.x>-1,'Pavilion moves left in the far-right view');
 const shopUpper=new THREE.Vector3(62,3,-25).project(upperCameras[2]),stageUpper=new THREE.Vector3(60,5,-5).project(upperCameras[2]);
 assert.ok(shopUpper.x>pavilionRight.x&&stageUpper.x>shopUpper.x,'Final view orders pavilion, shop, stage');
+// The three balcony views must look above the rail and clear of the recessed wall.
+{
+  const hall=[];
+  landscape.traverse(o=>{if(o.isMesh&&o.name.startsWith('Opposite bank hall '))hall.push(o);});
+  const c=new THREE.PerspectiveCamera(48,4/3,.06,400),ray=new THREE.Raycaster();
+  ray.far=1.2;
+  for(const [eye,dir] of [
+    [[-11.1973,5.2448,-43.7711],[0.2864,-0.1789,0.9413]], // 15.25.49
+    [[-12.5887,5.5971,-42.8483],[0.8279,-0.1576,0.5383]], // 15.26.12
+    [[-4.8527,5.5623,-42.9246],[0.124,-0.0584,0.9906]], // 15.26.49
+  ]){
+    c.position.set(...eye);
+    c.lookAt(c.position.clone().add(new THREE.Vector3(...dir)));
+    c.updateMatrixWorld();
+    for(const x of [-1,0,1])for(const y of [-1,0,1]){
+      ray.setFromCamera({x,y},c);
+      const hit=ray.intersectObjects(hall,false)[0];
+      assert.ok(!hit,'Hall balcony view crosses '+hit?.object.name);
+    }
+  }
+  assert.equal(hall.filter(o=>o.name==='Opposite bank hall ground window').length,3);
+  // The elevated viewpoint is useful at the water. Walkers must be back
+  // at eye level by the time they are under the low hall canopy.
+  assert.equal(lakeCameraLift(4,-36.65),.5);
+  for(const x of [-7,-6,-5.4,-5.04])for(const z of [-42.14,-42.48,-42.78]){
+    const y=supportY(x,z,1.38);
+    assert.equal(lakeCameraLift(x,z),0);
+    assert.ok(y+2.1<=2.50,'Standing clearance below the hall canopy');
+  }
+}
+// Sample the sloping return both ways. A vertical cut at the far path
+// used to let a walker arrive below the grass when approaching from the lane.
+{
+  const strip=landscape.getObjectByName('West bank graded shoulders');
+  const soil=landscape.children.filter(o=>o===strip || /^(Far bank earth slope|West bank vehicle-width|tank perimeter path 1|West bank weedy)/.test(o.name));
+  const down=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0),0,3);
+  for(const x of [-9.4,-8.5,-7.39,-6.62,-5.65]){
+    let feet=0;
+    for(const step of [1,-1])for(let i=0;i<=300;i++){
+      const z=-30.45-.04*(step===1?i:300-i);
+      const next=supportY(x,z,feet);
+      down.ray.origin.set(x,2,z);
+      const high=down.intersectObjects(soil,false)[0]?.point.y??0;
+      assert.ok(Math.abs(high-next)<.03,`West track floor differs from the visible slope at ${x}, ${z}`);
+      assert.ok(Math.abs(next-feet)<.06,`Step at the west turn, ${x}, ${z}`);
+      feet=next;
+    }
+  }
+}
 checkRoute('Opposite-bank path crosses stair landing',[[11.7,-37.4],[14.8,-37.4]],1.38,1.37);
 // 14.58.26: two flights along the retaining face meet at a central landing.
 checkRoute('Opposite-bank left flight descent',[[9.35,-37.4],[9.35,-35.2675],[13.25,-35.2675],[13.25,-32.63]],1.38,-1.56);

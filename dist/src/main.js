@@ -401,15 +401,23 @@ const tourStartTime=tour.spans.find(s=>s.a.label==='Along the lane').start;
 tourTime=tourStartTime;
 // The opening flight (tour.intro) plays once before the loop, on load and on Tour.
 let introClock=0;
-// Camera-only lift on the far bank; feet and collision height stay unchanged.
+// Limit the extra height to the parapet walk. Return to eye level before the low porch eaves.
 function lakeCameraLift(x,z){z=farZinv(z,x);
- return .5*THREE.MathUtils.smoothstep(-z,37,38.5)*THREE.MathUtils.smoothstep(x,-8.5,-6.5)*(1-THREE.MathUtils.smoothstep(x,58,60));
+ return .5*THREE.MathUtils.smoothstep(-z,37,38.5)*(1-THREE.MathUtils.smoothstep(-z,40,43.7))
+   *THREE.MathUtils.smoothstep(x,-8.5,-6.5)*(1-THREE.MathUtils.smoothstep(x,58,60));
 }
 
 function inside(x,z,r){return Math.abs(x-r.x)<=r.w/2+.001&&Math.abs(z-r.z)<=r.d/2+.001;}
 function terrainY(x,z){z=farZinv(z,x);if(x>32.9&&x<35.1&&z>-38.8&&z<=-37)return -8;if(x>-5.35&&x<=-5&&z>-25.2&&z<-22.8||x>=49.4&&x<50.35&&z>-23.5&&z<-20.8||x>-3.5&&x<-1.1&&z>-38.4&&z<=-37||x>12.10&&x<14.40&&z>-37.20&&z<=-37)return -8;if(K.templeShiftZ>=3.4&&x>27.2&&x<31.8&&z>K.templeShiftZ-5.5&&z<K.templeShiftZ-1.5)return -1.05;return x>-5&&x<49.4&&z>-37&&z<-9?-8:0;}
 function supportY(x,z,previous){let best=terrainY(x,z);for(const s of K.surfaces){if(inside(x,z,s)&&s.y<=previous+.38&&s.y>best)best=s.y;}
- for(const r of K.ramps)if(inside(x,z,r)){let t=r.axis.endsWith('x')?(x-(r.x-r.w/2))/r.w:(z-(r.z-r.d/2))/r.d;if(r.axis.startsWith('-'))t=1-t;const h=THREE.MathUtils.lerp(r.lowY,r.highY,THREE.MathUtils.clamp(t,0,1));if(h<=previous+.38&&h>best)best=h;}
+ for(const r of K.ramps)if(inside(x,z,r)){
+  // An oblique ramp's low edge shifts along X as the path turns.
+  const u=(x-r.x)/r.w+.5,v=(z-r.z)/r.d+.5;
+  let t=r.axis==='oblique'?(x-r.baseX-r.shiftX*v)/r.run:r.axis.endsWith('x')?u:v;
+  if(r.axis.startsWith('-'))t=1-t;
+  const h=THREE.MathUtils.lerp(r.lowY,r.highY,THREE.MathUtils.clamp(t,0,1));
+  if(h<=previous+.38&&h>best)best=h;
+ }
  return best;
 }
 function collision(x,z,y){const radius=.23;return K.colliders.some(c=>x+radius>c.minX&&x-radius<c.maxX&&z+radius>c.minZ&&z-radius<c.maxZ&&y+1.57>c.bottom+.025&&y+.12<c.top);}

@@ -35,35 +35,36 @@ export function buildLandscape(K, {mobile=false}={}) {
     dryPalm: new THREE.MeshStandardMaterial({ color: '#928052', roughness: 1, side: THREE.DoubleSide }),
     green: new THREE.MeshStandardMaterial({ color: '#456239', roughness: .95 }),
     coconut: new THREE.MeshStandardMaterial({ color: '#7d8050', roughness: 1 }),
-    foliage: new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1 }),
     grass: new THREE.MeshStandardMaterial({ color: '#708549', roughness: 1, side: THREE.DoubleSide }),
   };
   // Photo review: Mangalore tiles on the neighbouring roofs are dark weathered brown, not khaki.
   const darkTile=K.M.tile.clone();darkTile.color.multiplyScalar(.62); // leave unnamed: its clones would share the name and collide in the game's material table
   const box = (name, x, y, z, w, h, d, mat, solid = false, parent = group) =>
     K.box(parent, name, x, y, z, w, h, d, mat, solid);
-  const batches = new Map();
+  const batches = new Map(),rootedPlants = new Map();
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const cylinder = new THREE.CylinderGeometry(.5, .5, 1, 10);
   const sphere = new THREE.IcosahedronGeometry(1, 1);
   const up = new THREE.Vector3(0, 1, 0);
   const transform = new THREE.Object3D();
-  function instance(key, geometry, material, position, scale, quaternion, color) {
-    if (!batches.has(key)) batches.set(key, { geometry, material, instances: [] });
+  function addInstance(collection,key,geometry,material,position,scale,quaternion,color){
+    if(!collection.has(key))collection.set(key,{geometry,material,instances:[]});
     transform.position.set(...position);
     transform.scale.set(...scale);
     transform.quaternion.copy(quaternion || new THREE.Quaternion());
     transform.updateMatrix();
-    batches.get(key).instances.push({ matrix: transform.matrix.clone(), color });
+    collection.get(key).instances.push({ matrix: transform.matrix.clone(), color });
   }
+  const instance=addInstance.bind(null,batches);
+  const rooted=addInstance.bind(null,rootedPlants);
   function blockBatch(key, material, x, y, z, w, h, d, color) {
     instance(key, cube, material, [x, y, z], [w, h, d], null, color);
   }
-  function segment(key, material, a, b, radiusA, radiusB = radiusA, geometry = cylinder) {
+  function segment(key, material, a, b, radiusA, radiusB = radiusA, geometry = cylinder, add = instance) {
     const av = new THREE.Vector3(...a), bv = new THREE.Vector3(...b);
     const direction = bv.clone().sub(av);
     const q = new THREE.Quaternion().setFromUnitVectors(up, direction.clone().normalize());
-    instance(key, geometry, material, av.add(bv).multiplyScalar(.5).toArray(),
+    add(key, geometry, material, av.add(bv).multiplyScalar(.5).toArray(),
       [radiusA + radiusB, direction.length(), radiusA + radiusB], q);
   }
 
@@ -245,8 +246,13 @@ export function buildLandscape(K, {mobile=false}={}) {
     if(i===0){
       // The old full-width strip covered the water-facing stairs at ground level.
       for(const [a,b] of [[-21.2,-5.05],[49.4,57.2]]){
-        box('tank perimeter path 0',(a+b)/2,.026,p[1],b-a,.052,p[3],verge);
-        K.surface((a+b)/2,p[1],b-a,p[3],.052);
+        const path=box('tank perimeter path 0',(a+b)/2,.026,p[1],b-a,.052,p[3],verge);
+        if(b<0){
+          const pos=path.geometry.attributes.position;
+          for(let j=0;j<pos.count;j++)if(pos.getZ(j)<0&&pos.getY(j)>0)pos.setY(j,0);
+          path.geometry.computeVertexNormals();
+          K.ramp((a+b)/2,p[1],b-a,p[3],'z',.026,.052);
+        }else K.surface((a+b)/2,p[1],b-a,p[3],.052);
       }
       continue;
     }
@@ -950,7 +956,9 @@ export function buildLandscape(K, {mobile=false}={}) {
   patch('laterite rear yard', -1+K.houseShiftX, 23.3, 17, 3.1, materials.redSoil);
   patch('western coconut ground', -33, -24, 9.5, 30, materials.turf);
   patch('grove leaf litter', -4, 44, 25, 18, new THREE.MeshStandardMaterial({ color: '#655c43', roughness: 1 }));
-  patch('opposite bank overgrown ground', 0, -56, 34, 9, materials.turf);
+  // The bank now has continuous turf and sloping sides. A flat patch
+  // centred at terrace height used to float across the hall's lower yard.
+  for(let i=0;i<17;i++)random(); // retain the planting sequence
   patch('east garden soil', 65, 26, 10, 21, materials.redSoil);
   for (let i = 0; i < 23; i++) {
     const behind = i % 2 === 0;
@@ -1011,34 +1019,87 @@ export function buildLandscape(K, {mobile=false}={}) {
     for(const [a,b,c,d] of [[-18,-6,-70,-49],[-1,16.5,-61,-50],[20,30,-68,-57],[31,46,-68,-54]])if(x>a&&x<b&&z>c&&z<d)return c-3.2;
     return z;
   }
-  const coconutBark=new THREE.MeshStandardMaterial({
-    map:stainMap(21551,'#625b54',[[65,'156,144,128',.44,3,16],[53,'53,49,43',.46,4,17],[24,'135,135,119',.55,2,8]],1,1),
-    roughness:1,
-  });
+  // The earlier footprint adjustment translates whole objects before the
+  // final farZ warp. A plant grows from one root on that ground. Sampling
+  // each piece at its own location used to separate trunks from their crowns.
+  const refitLine=-41.5,refitShift=6;
+  const bankEnd=-5.2,bankWidth=4.7,bankEdge=-37.83,bend=bankEdge-1.84,yard=-44.1,shift=-1.1-bankEnd;
+  const bankReturn=4.80;
+  const westLimit=z=>bankEnd+shift*THREE.MathUtils.clamp((bend-z)/(bend-yard),0,1);
+  const lift=(x,z)=>FAR_TOP*THREE.MathUtils.clamp(1-Math.max(0,westLimit(z)-x,x-50.2)/bankWidth,0,1);
+  const grade=(x,z)=>FAR_TOP*Math.max(0,1+(x-bankEnd)/bankWidth-Math.max(0,(z-farZ(bankEdge))/bankReturn));
+  const palmBlocks=[];
+  const bark=K.weatheredMap(152335,(u,v,n,g)=>{
+    const fibre=n(67,7)+.54*n(138,21)+.38*n(255,61);
+    const row=v*13+.21*n(4,13)+.04*fibre+.20*n(2,6);
+    const line=row-Math.floor(row);
+    const scar=1-smooth(Math.abs(line-.50),.04,.15);
+    const lip=1-smooth(Math.abs(line-.37),.024,.13);
+    const lichen=smooth(n(6,19)+.7*n(14,37)+.2*fibre,.59,1.42);
+    const flake=smooth(n(12,45)+.51*fibre,.39,1.36);
+    const c=101+12*n(5,14)+8*fibre+12*g-(19+8*n(13))*scar+10*lip+27*lichen+12*flake;
+    return [c+7-13*lichen,c+2,c-1-10*lichen];
+  },256,768);
+  const trunks=new Map();
+  function palmStem(name,x,y,z,radius,height,leanX,leanZ,areca) {
+    // Taper and flare around a shared curved centreline. The rings are
+    // part of the bark rather than separate tubes with exposed end caps.
+    if(!trunks.has(name))trunks.set(name,{positions:[],normals:[],uvs:[],colors:[],index:[]});
+    const {positions,normals,uvs,colors,index}=trunks.get(name);
+    const sides=mobile?8:12,rows=areca?6:12,first=positions.length/3;
+    const seed=plantNoise(x,z),base=seed*2*Math.PI;
+    const n=new THREE.Vector3();
+    for(let j=0;j<=rows+2;j++){
+      const t=j<2?(j===0?-.085:.21)/height:THREE.MathUtils.lerp(.64/height,1,(j-2)/rows);
+      const r=radius*(1-.48*t)*(j===0?1.39:j===1?1.16:1+.029*Math.sin(j*4.5+base));
+      const c=(.84+seed*.30)*(j===0?.55:j===1?.77:1);
+      for(let i=0;i<=sides;i++){
+        const a=base+i*Math.PI*2/sides,dx=Math.cos(a),dz=Math.sin(a);
+        const wide=r*(1+.029*Math.cos(a*3+j*.48)+.018*Math.sin(a*5+3*t));
+        const v=positions.length/3;
+        positions.push(x+leanX*t*t+wide*dx,y+height*t,z+leanZ*t*t+wide*dz);
+        n.set(dx,(.48*radius-2*t*(leanX*dx+leanZ*dz))/height+(j===0?.18:0),dz).normalize();
+        normals.push(n.x,n.y,n.z);
+        colors.push(c*(areca?.90:1),c*(areca?1.04:1),c);
+        uvs.push(i/sides,seed+height*t/(areca?5.4:2.85));
+        if(j>0&&i>0)index.push(v-sides-2,v-1,v, v-sides-2,v,v-sides-1);
+      }
+    }
+    const cap=first+(rows+2)*(sides+1);
+    for(let i=1;i<sides-1;i++)index.push(first,first+i,first+i+1, cap,cap+i+1,cap+i);
+  }
+  function finishPalms(){
+    const trunkMat=new THREE.MeshStandardMaterial({map:bark,vertexColors:true,roughness:1});
+    trunkMat.name='Weathered palm bark';
+    for(const [name,{positions,normals,uvs,colors,index}] of trunks){
+      const geometry=new THREE.BufferGeometry();
+      geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+      geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+      geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+      geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+      geometry.setIndex(index);
+      const mesh=new THREE.Mesh(geometry,trunkMat);mesh.name=name;
+      mesh.castShadow=mesh.receiveShadow=true;group.add(mesh);
+    }
+    for(const block of palmBlocks)K.blocker(...block);
+  }
   const broadleafBark=new THREE.MeshStandardMaterial({
     map:stainMap(21565,'#5e594b',[[55,'123,118,99',.38,5,19],[46,'53,48,40',.40,4,17]],1,1),
     roughness:1,
   });
-  // Areca stems read mid grey-green against the forest, not as pale poles.
-  const arecaTrunk = new THREE.MeshStandardMaterial({ color: '#5d6054', roughness: 1 });
   function palm(x, z, height, areca = false, reference = null) {
     z=clearOppositeBuildings(x,z);
     // Keep the inferred grove clear of the outbuilding and its overhanging roof.
     if(!areca && x>-42.4 && x<-31.6 && z>23.7 && z<32.3)x=x<-37?-43.4:-30.8;
     let leanX = range(-1.6, 1.6) * (areca ? .38 : 1), leanZ = range(-1.5, 1.5) * (areca ? .38 : 1);
     let radius = areca ? range(.085, .12) : range(.15, .19);
-    const n = areca ? 3 : 9;
     // Consume the usual seeded draws before applying a photographed tree profile.
     if(reference){leanX=reference.leanX;leanZ=reference.leanZ;radius=reference.radius;}
-    const rootY = reference?.rootY ?? 0;
-    const trunkPoint = t => [x + leanX * t * t, rootY + height * t, z + leanZ * t * t];
-    for (let i = 0; i < n; i++) segment(areca ? 'areca trunks' : 'curved coconut trunks', areca ? arecaTrunk : coconutBark, trunkPoint(i / n), trunkPoint((i + 1) / n), radius * (1 - .48 * i / n), radius * (1 - .48 * (i + 1) / n));
-    const ringCount = Math.floor(height / (areca ? .68 : .36));
-    for (let i = 1; i < ringCount; i++) {
-      const t = i / ringCount, p = trunkPoint(t), r = radius * (1 - .48 * t) * 1.025;
-      segment('palm trunk growth rings', materials.trunkRings, [p[0], p[1] - .019, p[2]], [p[0], p[1] + .019, p[2]], r);
-    }
-    const top = trunkPoint(1), size = (areca ? range(.39, .50) : range(.78, 1.13));
+    const bankZ=z<refitLine?z+refitShift:z,rootZ=farZ(bankZ,x);
+    const ground=bankZ<bankEdge?lift(x,bankZ):x<bankEnd?grade(x,rootZ):0;
+    const rootY=ground+(reference?.rootY??0);
+    palmStem(areca?'areca trunks':'curved coconut trunks',x,rootY,rootZ,radius,height,leanX,leanZ,areca);
+    const top=[x+leanX,rootY+height,rootZ+leanZ], size = (areca ? range(.39, .50) : range(.78, 1.13));
     const frondCount = areca ? 8 : 12, rotation = range(0, Math.PI * 2);
     for (let i = 0; i < frondCount; i++) {
       const spread = plantNoise(x + i, z), inner = i % 4 === 0;
@@ -1047,19 +1108,20 @@ export function buildLandscape(K, {mobile=false}={}) {
       const pitch = inner ? lift : lift - (i % 3 === 0 ? .42 : .07);
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((spread - .5) * .46, yaw, pitch, 'YXZ'));
       const length = size * (.80 + .32 * spread) * (inner ? .78 : 1);
-      instance('living palm fronds', frond, materials.palm, [top[0], top[1] + range(-.05, .15), top[2]],
+      rooted('living palm fronds', frond, materials.palm, [top[0], top[1] + range(-.064, -.006), top[2]],
         [length, size * (areca ? .96 : 1.13), size * (areca ? .75 : .91)], q);
     }
     if (!areca) {
+      rooted('Palm crown leaf sheaths',sphere,materials.coconut,[top[0],top[1]-.15,top[2]],[.182,.244,.182]);
       for (let i = 0; i < 5; i++) {
         const a = i * 2.4;
-        instance('coconuts under crowns', sphere, materials.coconut, [top[0] + Math.cos(a) * .24, top[1] - .22 - i * .025, top[2] + Math.sin(a) * .24], [.16, .21, .16]);
+        rooted('coconuts under crowns', sphere, materials.coconut, [top[0] + Math.cos(a) * .24, top[1] - .22 - i * .025, top[2] + Math.sin(a) * .24], [.16, .21, .16]);
       }
       if (random() < .65) {
         const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotation + 1, -.8, 'YXZ'));
-        instance('occasional dry hanging fronds', frond, materials.dryPalm, top, [size * .75, size, size * .77], q);
+        rooted('occasional dry hanging fronds', frond, materials.dryPalm, top, [size * .75, size, size * .77], q);
       }
-      K.blocker(x, z, radius * 2.2, radius * 2.2, rootY, rootY + 2.1);
+      palmBlocks.push([x, rootZ, radius * 2.2, radius * 2.2, rootY, rootY + 2.1]);
     }
   }
   // Foreground coconut spacing follows the bank paths, preserving lake views.
@@ -1116,69 +1178,178 @@ export function buildLandscape(K, {mobile=false}={}) {
     geometry.computeBoundingSphere();
     return geometry;
   }
-  const crown = crownGeometry(2);
-  const lowLaneCrown = crownGeometry(1);
-  // Grey-scale leaf clumps break up the smooth crowns; instance colours tint them.
-  if(typeof document!=='undefined'){
-    const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');let n=31337;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-    x.fillStyle='#bcbcb4';x.fillRect(0,0,256,256);
-    for(let i=0;i<1500;i++){
-      const px=r()*256,py=r()*256,rx=1.8+r()*4.3,ry=.9+r()*2.1,a=r()*Math.PI,v=r();
-      for(const dx of [-256,0,256])for(const dy of [-256,0,256]){
-        x.fillStyle=v<.29?'rgba(88,92,80,.53)':v<.67?'rgba(149,159,134,.57)':'rgba(231,229,202,.68)';
-        x.beginPath();x.ellipse(px+dx,py+dy,rx,ry,a,0,Math.PI*2);x.fill();
-      }
+  // Opaque foliage and open leaf clusters share an atlas and one draw material.
+  // All leaf clusters are fixed in 3D to their crown, at different orientations.
+  const canopyMaterial = new THREE.MeshStandardMaterial({
+    roughness: 1, side: THREE.DoubleSide, alphaTest: .46, vertexColors: true,
+  });
+  {
+    const canvas=document.createElement('canvas');
+    canvas.width=512; canvas.height=256;
+    const ctx=canvas.getContext('2d');
+    let state=53261;
+    const leafRandom=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
+    function drawLeaf(cx,cy,length,width,angle,color) {
+      ctx.save();
+      ctx.translate(cx,cy);
+      ctx.rotate(angle);
+      ctx.fillStyle=color;
+      ctx.beginPath();
+      ctx.moveTo(-length*.46,.1);
+      ctx.bezierCurveTo(-length*.23,-width*.88,length*.32,-width*.69,length*.55,-.4);
+      ctx.bezierCurveTo(length*.31,width*.62,-length*.23,width*.84,-length*.46,.1);
+      ctx.fill();
+      ctx.restore();
     }
-    const m=new THREE.CanvasTexture(c);m.colorSpace=THREE.SRGBColorSpace;m.wrapS=m.wrapT=THREE.RepeatWrapping;m.repeat.set(2,1);
-    m.anisotropy=4;
-    materials.foliage.map=m;materials.foliage.color.set('#ffffff');
+    ctx.fillStyle='#a2a79d';ctx.fillRect(0,0,256,256);
+    for(let i=0;i<2100;i++){
+      const x=leafRandom()*256,y=leafRandom()*256,length=2+leafRandom()*7,width=1.3+leafRandom()*3.2;
+      const angle=leafRandom()*6.283,value=Math.round(128+leafRandom()*116);
+      drawLeaf(x,y,length,width,angle,`rgb(${value-3},${value+3},${value-6})`);
+    }
+    // Four different leaf bunches. Narrow attached twigs show through the gaps.
+    for(let tile=0;tile<4;tile++){
+      const ox=256+(tile%2)*128,oy=Math.floor(tile/2)*128;
+      ctx.save();
+      ctx.translate(ox,oy);
+      ctx.strokeStyle='#797e63';
+      ctx.lineWidth=1.4;
+      ctx.beginPath();ctx.moveTo(7,65);ctx.quadraticCurveTo(61,53,117,63);ctx.stroke();
+      for(let j=0;j<6;j++){
+        const pivot=24+j*13;
+        for(const side of [-1,1]){
+          const tip=pivot+12+leafRandom()*11,row=64+side*(18+leafRandom()*26)*(1-j*.055);
+          ctx.beginPath();ctx.moveTo(pivot,61);ctx.quadraticCurveTo(pivot+4,row,tip,row);ctx.stroke();
+          for(let k=0;k<6;k++){
+            const t=(k+leafRandom()*.81)/6,px=pivot+(tip-pivot)*t,py=61+(row-61)*t;
+            const length=15+leafRandom()*13,width=6+leafRandom()*6,angle=side*(.33+leafRandom()*1.12)+(k%2?-.8:.3);
+            const y=Math.round(151+leafRandom()*98);
+            drawLeaf(px,py,length,width,angle,`rgb(${y-5},${y+2},${y-11})`);
+          }
+        }
+      }
+      for(let j=0;j<18;j++){
+        const position=leafRandom(),px=12+position*103,py=64+(leafRandom()-.5)*22;
+        const length=13+leafRandom()*13,value=Math.round(160+leafRandom()*54);
+        drawLeaf(px,py,length,5+leafRandom()*6,leafRandom()*6.283,`rgb(${value-5},${value+3},${value-9})`);
+      }
+      ctx.restore();
+    }
+    const map=new THREE.CanvasTexture(canvas);
+    map.colorSpace=THREE.SRGBColorSpace;
+    map.anisotropy=4;
+    canopyMaterial.map=map;
   }
+
+  function naturalCanopyGeometry(kind) {
+    const shrub=kind==='shrub',distant=kind==='distant',brush=kind==='brush',open=kind==='open'||brush;
+    const core=new THREE.SphereGeometry(1,distant||open?7:10,distant||open?4:5);
+    const point=core.attributes.position,normal=core.attributes.normal,uv=core.attributes.uv;
+    const positions=[],normals=[],colors=[],uvs=[],indices=Array.from(core.index.array);
+    const spread=distant?.98:brush?.53:open?.64:shrub?.75:.88;
+    for(let i=0;i<point.count;i++){
+      const x=point.getX(i),y=point.getY(i),z=point.getZ(i);
+      const lobe=spread+.15*Math.sin(x*5.5+z*3.1)*Math.cos(y*3.5-z*4.7)+.098*Math.cos(x*8.2-y*3.7+z*5.1);
+      const insideY=y*lobe*(distant?1.07:shrub?.86:.91);
+      positions.push(x*lobe+.055*y,insideY,z*lobe);
+      normals.push(normal.getX(i),normal.getY(i),normal.getZ(i));
+      const tone=.78+.22*THREE.MathUtils.smoothstep(y,-.85,.92)+.055*plantNoise(x+y,z);
+      colors.push(tone*.98,tone,tone*.97);
+      uvs.push(.014+uv.getX(i)*.455,.018+uv.getY(i)*.964);
+    }
+    // Leaf bunches start inside the opaque crown and continue out beyond it.
+    // The crease keeps the silhouette and lighting varied from all sides.
+    const count=distant?9:shrub?17:brush?(mobile?31:48):open?26:20;
+    for(let i=0;i<count;i++){
+      const angle=2.399963*i+(shrub?.9:.15),jitter=plantNoise(i,shrub?91:brush?61:38);
+      const height=(.94-(i+.5)*1.61/count)+(jitter-.5)*.15;
+      const horizontal=Math.sqrt(Math.max(0,1-height*height));
+      const axis=new THREE.Vector3(Math.cos(angle)*horizontal,height,Math.sin(angle)*horizontal);
+      const tangent=new THREE.Vector3(-Math.sin(angle),.42*Math.sin(i*2.6),Math.cos(angle)).normalize();
+      const bend=new THREE.Vector3().crossVectors(axis,tangent).normalize();
+      const root=axis.clone().multiplyScalar(open?.22+.22*jitter:.43+.09*jitter);
+      root.y*=shrub?.69:.91;
+      const edge=axis.clone().multiplyScalar(open?.62+jitter*.12:.54+jitter*.10);
+      const width=(brush?.21:open?.27:.29)+jitter*.19;
+      const base=positions.length/3,tile=i%4;
+      for(const [along,across,fold,u,v] of [[0,-.34,0,0,0],[1,-1,0,1,0],[1,1,0,1,1],[0,.34,0,0,1],[.56,0,.10,.56,.5]]){
+        const p=root.clone().addScaledVector(edge,along).addScaledVector(tangent,width*across).addScaledVector(bend,fold);
+        p.y*=shrub?.91:1;
+        positions.push(p.x,p.y,p.z);
+        const n=axis.clone().addScaledVector(bend,.55).normalize();
+        normals.push(n.x,n.y,n.z);
+        const tone=.86+.17*height+.24*jitter+.15*along;
+        colors.push(tone*.99,tone,tone*.975);
+        uvs.push(.503+tile%2*.25+.007+u*.232,.50-(tile>=2?.50:0)+.012+v*.474);
+      }
+      indices.push(base,base+1,base+4,base+1,base+2,base+4,base+2,base+3,base+4,base+3,base,base+4);
+    }
+    core.dispose();
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+    geometry.setIndex(indices);
+    geometry.computeBoundingBox();
+    geometry.computeBoundingSphere();
+    return geometry;
+  }
+  function denseCanopyGeometry(source) {
+    const geometry=source.clone(),p=geometry.attributes.position,uv=geometry.attributes.uv,colors=[];
+    for(let i=0;i<p.count;i++){
+      uv.setXY(i,.014+uv.getX(i)*.455,.018+uv.getY(i)*.964);
+      const tone=.77+.22*THREE.MathUtils.smoothstep(p.getY(i),-.88,.95);
+      colors.push(tone,tone,tone*.98);
+    }
+    geometry.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    return geometry;
+  }
+  const treeCanopy=naturalCanopyGeometry('tree');
+  const shrubCanopy=naturalCanopyGeometry('shrub');
+  const distantCanopy=naturalCanopyGeometry('distant');
+  const openTreeCanopy=naturalCanopyGeometry('open');
+  const brush=naturalCanopyGeometry('brush');
   const leafPalette = ['#294c2b', '#365a30', '#41622f', '#4b6937', '#31563a'];
   const foliageColor = () => new THREE.Color(leafPalette[Math.floor(random() * leafPalette.length)]).multiplyScalar(range(.9, 1.13));
-  // Four folded leaf shapes per instanced peripheral spray, no texture/billboard.
-  const sprayPositions = [], sprayIndices = [];
-  for (let i = 0; i < 4; i++) {
-    const a = i * 2.4, dx = Math.cos(a), dz = Math.sin(a), start = sprayPositions.length / 3;
-    sprayPositions.push(0, 0, 0, dx * .19 - dz * .12, .08, dz * .19 + dx * .12,
-      dx * .47, .13, dz * .47, dx * .19 + dz * .12, .08, dz * .19 - dx * .12, dx * .22, .15, dz * .22);
-    sprayIndices.push(start, start + 1, start + 4, start + 1, start + 2, start + 4,
-      start + 2, start + 3, start + 4, start + 3, start, start + 4);
-  }
-  const spray = new THREE.BufferGeometry();
-  spray.setAttribute('position', new THREE.Float32BufferAttribute(sprayPositions, 3)); spray.setIndex(sprayIndices); spray.computeVertexNormals();
   const sprayMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, side: THREE.DoubleSide });
-  function broadleaf(x, z, h, radius, roadside = false) {
-    if(roadside)segment('Roadside trunk taper',broadleafBark,[x,0,z],[x+.30,h*.74,z],.31,.16);
-    else segment('distant broadleaf trunks',materials.trunkRings,[x,0,z],[x+.30,h*.74,z],.28);
+  const branchWood=new THREE.CylinderGeometry(.32,.53,1,7);
+  function broadleaf(x, z, h, radius, roadside = false, canopy = treeCanopy) {
     const lean = range(-1.1, 1.1), count = 8 + Math.floor(random() * 5);
-    for (let j = 0; j < count; j++) {
-      const a = j * 2.4 + range(-.4, .4), outer = j > 3, s = outer ? range(.26, .55) : range(.57, .92);
-      const distance = radius * (outer ? range(.65, .99) : range(.08, .45));
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(range(-.5, .5), a, range(-.4, .4)));
-      const cx = x + lean + Math.cos(a) * distance, cy = h + range(-radius * .34, radius * .35), cz = z + Math.sin(a) * distance;
-      if(roadside&&outer){
-        const y=h*(.52+(j%4)*.059),branch=[x+(cx-x)*.62,y+(cy-y)*.57,z+(cz-z)*.62];
-        segment('Roadside broadleaf fork limbs',broadleafBark,[x+.23,y,z],branch,.105,.067);
-        segment('Roadside broadleaf fork limbs',broadleafBark,branch,[cx,cy-radius*s*.40,cz],.067,.028);
+    const trunkTop=[x+lean*.37+.22,h*.82,z+.13*Math.sin(x+z)];
+    segment(roadside?'Roadside trunk taper':'distant broadleaf trunks',broadleafBark,
+      [x,.005,z],trunkTop,.38,.20,branchWood);
+    for(let j=0;j<count;j++){
+      const a=j*2.4+range(-.4,.4),outer=j>3,s=outer?range(.26,.55):range(.57,.92);
+      const distance=radius*(outer?range(.65,.99):range(.08,.45));
+      const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(range(-.5,.5),a,range(-.4,.4)));
+      const cx=x+lean+Math.cos(a)*distance,cy=h+range(-radius*.34,radius*.35),cz=z+Math.sin(a)*distance;
+      const wide=radius*s,high=wide*range(.66,1.23)*(roadside?.80:1),deep=wide*range(.68,1.14);
+      const tint=foliageColor();
+      if(outer){
+        const y=h*(.53+(j%4)*.065),t=y/trunkTop[1];
+        const u=[THREE.MathUtils.lerp(x,trunkTop[0],t),y,THREE.MathUtils.lerp(z,trunkTop[2],t)];
+        const tip=[cx,cy-high*.34,cz];
+        const joint=[THREE.MathUtils.lerp(u[0],cx,.49),THREE.MathUtils.lerp(y,tip[1],.66),THREE.MathUtils.lerp(u[2],cz,.49)];
+        const width=Math.min(.14,radius*.026);
+        segment('Broadleaf trunk fork limbs',broadleafBark,u,joint,width,width*.67,branchWood);
+        segment('Broadleaf trunk fork limbs',broadleafBark,joint,tip,width*.67,width*.34,branchWood);
+        // The old detached sprays are superseded by attached leaf bunches.
+        // Consume their draws so this tree and its neighbours keep their positions.
+        for(let k=0;k<7;k++)for(let n=0;n<8;n++)random();
       }
-      instance('layered broadleaf canopies', crown, materials.foliage,
-        [cx, cy, cz], [radius * s, radius * s * range(.66, 1.23)*(roadside?.80:1), radius * s * range(.68, 1.14)], q, foliageColor());
-      if (outer) for (let k = 0; k < 7; k++) {
-        const angle = range(0, Math.PI * 2), rr = radius * s * range(.72, 1.08), size = range(.8, 1.6);
-        const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(range(-1, 1), angle, range(-1, 1)));
-        instance('small leaves breaking canopy outlines', spray, sprayMaterial,
-          [cx + Math.cos(angle) * rr, cy + range(-.7, .7) * rr, cz + Math.sin(angle) * rr], [size, size, size], rotation, foliageColor());
-      }
+      const name=canopy===treeCanopy?'layered broadleaf canopies':'Open small broadleaf canopies';
+      instance(name,canopy,canopyMaterial,[cx,cy,cz],[wide,high,deep],q,tint);
     }
   }
   for (let i = 0; i < 14; i++) broadleaf(-49 + i * 7.7 + range(-2.3, 2.3), 65 + range(-4, 14), range(8.5, 18), range(3.7, 7.1));
   for (let i = 0; i < 11; i++) broadleaf(-47 + i * 10 + range(-3, 3), -77 - range(-4, 11), range(8, 17), range(3.4, 6.8));
   for (let i = 0; i < 8; i++) broadleaf(-48 - range(-2, 9), -49 + i * 13 + range(-3, 3), range(8, 17.5), range(3.7, 6.7));
-  const shrubSun=new THREE.Color('#7d9a48');
+  const shrubSun=new THREE.Color('#687c55');
   function shrub(x, z, size, vergeY = null) {
     z=clearOppositeBuildings(x,z);
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(range(-.3, .3), range(0, 6.28), range(-.3, .3)));
-    const scale = [size, size * range(.55, .9), size * range(.7, 1.15)], tint = foliageColor().multiplyScalar(range(1, 1.13)).lerp(shrubSun,.4).multiplyScalar(1.3);
+    const scale = [size, size * range(.55, .9), size * range(.7, 1.15)], tint = foliageColor().multiplyScalar(range(1, 1.13)).lerp(shrubSun,.29).multiplyScalar(1.14);
     // Nothing grows inside the temple complex, wherever it is placed (same random draws either way).
     {const m = size * 1.2; if (x > 20.5 - m && x < 58.5 + m && z > (K.templeShiftZ || 0) - m && z < 46.2 + (K.templeShiftZ || 0) + m) return;}
     // Nor in the house's clock-side room, which stands out east of the east passage.
@@ -1186,13 +1357,13 @@ export function buildLandscape(K, {mobile=false}={}) {
     // Nor on the straight asphalt of the lane.
     if (x > -40 && x < 20 && Math.abs(z + 5) < 2.1 + size * .5) return;
     if (vergeY !== null) {
-      instance('Rising lane low leafy shrubs', lowLaneCrown, materials.foliage,
+      instance('Rising lane low leafy shrubs', shrubCanopy, canopyMaterial,
         [x, vergeY + size*.20, z], [scale[0]*.76, scale[1]*.63, scale[2]*.84], q, tint.clone().multiplyScalar(.83));
-      instance('Rising lane low leafy shrubs', lowLaneCrown, materials.foliage,
+      instance('Rising lane low leafy shrubs', shrubCanopy, canopyMaterial,
         [x+size*.32, vergeY+size*.15, z-size*.28], [scale[0]*.53, scale[1]*.51, scale[2]*.64], q, tint);
       return;
     }
-    instance('varied understory shrub clusters', crown, materials.foliage, [x, .43 * size, z], scale, q, tint);
+    instance('varied understory shrub clusters',shrubCanopy,canopyMaterial,[x,.33*size,z],scale,q,tint);
   }
   for (let i = 0; i < 220; i++) {
     const zone = i % 4;
@@ -1210,14 +1381,28 @@ export function buildLandscape(K, {mobile=false}={}) {
   }
   seed = weedSeed;
   // Small tufts on the wild edges, kept away from the walking paths.
-  const grassPositions = [], grassIndices = [];
-  for (let i = 0; i < 5; i++) {
-    const a = i * 2.4, dx = Math.cos(a), dz = Math.sin(a), b = grassPositions.length / 3;
-    grassPositions.push(-dz * .04, 0, dx * .04, dz * .04, 0, -dx * .04, dx * .10, .37 + (i % 3) * .08, dz * .10, dx * .19, .59 + (i % 3) * .09, dz * .19);
-    grassIndices.push(b, b + 1, b + 2, b + 1, b + 3, b + 2);
+  const grassPositions=[],grassIndices=[],grassColors=[];
+  for(let i=0;i<(mobile?6:10);i++){
+    const a=i*2.399,dx=Math.cos(a),dz=Math.sin(a);
+    const h=.31+.37*plantNoise(i,21),reach=.15+.28*plantNoise(87,i);
+    const green=new THREE.Color(i%5===2?'#9e955d':i%2?'#748749':'#637545');
+    for(let j=0;j<4;j++){
+      const t=j/3,r=.014+reach*t**1.60,w=(.014+.017*plantNoise(i,17))*(1-t*t);
+      const y=j===0?-.10:h*(1.55*t-.53*t*t)-reach*t**4*.65;
+      const light=.45+.62*t,k=grassPositions.length/3;
+      for(const side of j===3?[0]:[-1,1]){
+        grassPositions.push(dx*r-side*dz*w,y,dz*r+side*dx*w);
+        grassColors.push(light*green.r,light*green.g,light*green.b);
+      }
+      if(j>0)grassIndices.push(k-2,k-1,k);
+      if(j===1||j===2)grassIndices.push(k-1,k+1,k);
+    }
   }
-  const grassGeometry = new THREE.BufferGeometry();
-  grassGeometry.setAttribute('position', new THREE.Float32BufferAttribute(grassPositions, 3)); grassGeometry.setIndex(grassIndices); grassGeometry.computeVertexNormals();
+  const grassTufts=new THREE.MeshStandardMaterial({roughness:1,side:THREE.DoubleSide,vertexColors:true});
+  const grassGeometry=new THREE.BufferGeometry();
+  grassGeometry.setAttribute('position',new THREE.Float32BufferAttribute(grassPositions,3));
+  grassGeometry.setAttribute('color',new THREE.Float32BufferAttribute(grassColors,3));
+  grassGeometry.setIndex(grassIndices);grassGeometry.computeVertexNormals();
   const sampledPavement=group.getObjectByName('Narrow asphalt lane curving away from the temple');
   const downLane=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0),0,8);
   function laneSurface(x,z,meshes) {
@@ -1228,13 +1413,13 @@ export function buildLandscape(K, {mobile=false}={}) {
     const x = i % 2 ? range(-38, -22) : range(-30, 28), z = i % 2 ? range(-47, 23) : range(-68, -47.1), s = range(.55, 1.3);
     const turn=new THREE.Quaternion().setFromAxisAngle(up,range(0,6.28));
     if(i%2&&z>-8&&z<-2&&[[0,0],[.26,0],[-.26,0],[0,.26],[0,-.26]].some(([dx,dz])=>laneSurface(x+dx,z+dz,[sampledPavement])))continue;
-    instance('grass and weeds along wild banks',grassGeometry,materials.grass,[x,.025,z],[s,s,s],turn);
+    instance('grass and weeds along wild banks',grassGeometry,grassTufts,[x,.025,z],[s,s,s],turn);
   }
   const tuftSeed = seed;
   for (let i = 0; i < 700; i++) {
     const x = i % 4 ? range(-4.8, 49.8) : range(-21, -5), z = range(-55, -45.6), s = range(.6, 1.25);
     if (x > -19.2 && x < -16.6 || x > -17.4 && x < -6.6 && z < -50.6) continue;
-    instance('grass and weeds along wild banks', grassGeometry, materials.grass, [x, .025, z], [s, s * range(.9, 1.3), s], new THREE.Quaternion().setFromAxisAngle(up, range(0, 6.28)));
+    instance('grass and weeds along wild banks', grassGeometry, grassTufts, [x, .025, z], [s, s * range(.9, 1.3), s], new THREE.Quaternion().setFromAxisAngle(up, range(0, 6.28)));
   }
   seed = tuftSeed;
   // 15.25.49: weeds, not bare laterite, between the hall and the tank path, beside its approach.
@@ -1253,7 +1438,7 @@ export function buildLandscape(K, {mobile=false}={}) {
   for (let i = 0; i < 60; i++) shrub(range(-18.6, -12.8), range(-37, -12), range(.5, 1.25)); // off the track beside the west bank (15.26.49)
   for (let i = 0; i < 260; i++) {
     const s = range(.6, 1.25);
-    instance('grass and weeds along wild banks', grassGeometry, materials.grass, [range(-18.8, -10.7), .022, range(-37.5, -11.5)], [s*.72, s * range(.52, .84), s*.72], new THREE.Quaternion().setFromAxisAngle(up, range(0, 6.28)));
+    instance('grass and weeds along wild banks', grassGeometry, grassTufts, [range(-18.8, -10.7), .022, range(-37.5, -11.5)], [s*.72, s * range(.52, .84), s*.72], new THREE.Quaternion().setFromAxisAngle(up, range(0, 6.28)));
   }
   seed = westSeed;
 
@@ -1276,48 +1461,124 @@ export function buildLandscape(K, {mobile=false}={}) {
   const oppositeWhite=K.M.plaster.clone();oppositeWhite.color.set('#e9e7de');
   const oppositePink=K.M.pink.clone();oppositePink.color.set('#e59ab4'); // 14.58.26 / 15.30.02: pale pink
   const ow=(n,x,y,z,w,h,d,m=oppositeWhite,solid=false)=>box('Opposite bank '+n,x,y,z,w,h,d,m,solid);
-  // Tall white hall, with gabled facade, two barred upper windows and balcony.
+  // 15.30.09 and 15.11.58 show three pairs of dark windows under the
+  // projecting rail. The pale strip below them is continuous whitewash.
+  const hallWash=K.weatheredMap(153009,(u,v,n,g)=>{
+    const h=(1-v)*7.58;
+    const wash=n(7,5)+.52*n(18,13)+.39*n(49,37);
+    const streak=n(77,7)+.71*n(146,8)+.44*n(238,17);
+    const runoff=(1-smooth(h+.21*streak,.04,.99))+
+      .52*(1-smooth(Math.abs(h-3.43+.14*streak),.01,.61))+
+      .44*(1-smooth(Math.abs(u-.5),.062,.129))*smooth(h,3.3,4.9);
+    const y=218+6*wash+3*streak+7*g-(37+14*streak)*runoff;
+    return [y+2,y,y-3-4*runoff];
+  });
+  hallWash.repeat.set(2/9.3,2/7.58);hallWash.offset.set(.5,.5);
+  const fadedLime=new THREE.MeshStandardMaterial({map:hallWash,roughness:1});
+  fadedLime.name='Hall streaked whitewash';
+  const hallTrim=bankFinish('Hall weathered concrete trim',.44,K.weatheredMap(153010,(_u,_v,n,g)=>{
+    const grit=n(39,68)+.55*n(87,174)+.32*n(239);
+    const y=189+12*grit+9*g-35*smooth(n(11,4)+.55*n(43,10)+.4*grit,.48,1.3);
+    return [y+3,y,y-4];
+  },256,256));
+  const hallDark=new THREE.MeshStandardMaterial({color:'#252427',roughness:.78});
+  const iron=new THREE.MeshStandardMaterial({color:'#544942',metalness:.18,roughness:.77});
   ow('hall foundation',-12,.18,-60.1,9.5,.36,18.4,materials.mortar,true);
-  ow('hall white body',-12,4.155,-60.1,9.3,7.55,18,oppositeWhite,true);
-  const hallDark=new THREE.MeshStandardMaterial({color:'#20221f',roughness:.55}); // 15.11.58 / 15.30.09: the hall's door and windows read near-black, not khaki
-  ow('hall ground dark door',-12,1.55,-51.065,1.45,2.30,.055,hallDark);
-  for(const x of [-15.1,-9.0])ow('hall ground window',x,1.75,-51.06,1.22,1.20,.06,hallDark);
-  ow('hall ground white canopy',-12,3.18,-50.67,10.0,.17,1.22);
-  ow('hall upper balcony slab',-12,3.60,-50.84,10.15,.17,1.38);
-  for(const x of [-14.55,-9.45]){
-    ow('hall upper window dark inset',x,5.70,-51.057,1.85,1.65,.055,hallDark);
-    for(const xx of [x-.99,x+.99])ow('hall upper window pale jamb',xx,5.70,-51.01,.075,1.80,.10);
-    for(const y of [4.82,6.58])ow('hall upper window pale sill',x,y,-51.01,2.06,.09,.14);
-    for(let j=0;j<13;j++)ow('hall upper iron window bars',x-.86+j*.144,5.70,-50.99,.023,1.59,.025,materials.mortar);
-    for(const y of [5.27,5.87,6.27])ow('hall upper window grille rail',x,y,-50.97,1.83,.028,.035,materials.mortar);
+  // A narrow ledge in front of the upper wall lets both recorded balcony
+  // views look out over the bank. Its depth is inferred from the cameras.
+  const recess=.94;
+  ow('hall white body',-12,1.98,-60.1,9.3,3.24,18,fadedLime,true);
+  ow('hall upper white wall',-12,5.77,-60.1-recess/2,9.3,4.34,18-recess,fadedLime,true);
+  for(const [x,w] of [[-14.33,1.15],[-11.18,1.63],[-8.60,1.08]]){
+    ow('hall ground window',x,1.97,-51.08,w,.97,.056,hallDark);
+    for(const j of [-1,0,1])ow('hall ground window mullion',x+j*w/2,1.97,-51.03,.043,1.02,.14,hallTrim);
+    for(const y of [1.464,2.476])ow('hall ground window reveal',x,y,-51.043,w+.09,.056,.154,hallTrim);
   }
-  const hallGable=new THREE.Shape();hallGable.moveTo(-4.65,7.9);hallGable.lineTo(0,9.5);hallGable.lineTo(4.65,7.9);hallGable.closePath();
-  const hallTriangle=new THREE.Mesh(new THREE.ExtrudeGeometry(hallGable,{depth:.18,bevelEnabled:false}),oppositeWhite);hallTriangle.name='Opposite bank hall white front gable';hallTriangle.position.set(-12,0,-51.13);group.add(hallTriangle);
-  const hallRoof=K.gableRoof(group,'Opposite bank hall shallow gray roof',0,0,18.7,10.05,7.94,1.6,materials.roofConcrete);hallRoof.rotation.y=Math.PI/2;hallRoof.position.set(-12,0,-60.1);
-  for(const side of [-1,1])K.beam(group,'Opposite bank hall pale sloping roof edge',[-12+side*4.92,7.99,-50.71],[-12,9.65,-50.71],.14,oppositeWhite,.20);
-  for(const y of [2.65,3.18])ow('hall lower balcony white rail',-12,y,-50.15,9.9,.11,.13);
-  const hallSpindles=[];for(let x=-14.8;x<-5.1;x+=.235)hallSpindles.push([x,2.91,-50.15,.08,.47,.08]);
-  for(const a of hallSpindles)instance('Opposite bank hall balcony balusters',cylinder,oppositeWhite,a.slice(0,3),a.slice(3));
-  ow('hall red awning fascia',-12,2.59,-50.17,9.98,.08,.18,'red');
-  // Original lettering and emblem, sampled only from the white hall in 15.30.09.
-  function hallPhoto(n,x,y,w,h,rect,z=-50.04){
-    const tex=new THREE.TextureLoader().load('./assets/house-upper-ahead.jpg');tex.colorSpace=THREE.SRGBColorSpace;
-    // Crop through the UVs, not texture repeat/offset, so exported scenes keep the crop.
-    const [x0,y0,x1,y1]=rect,geo=new THREE.PlaneGeometry(w,h),U0=x0/1824,U1=x1/1824,V0=1-y1/1368,V1=1-y0/1368;const g=geo.attributes.uv;for(let i=0;i<g.count;i++)g.setXY(i,U0+g.getX(i)*(U1-U0),V0+g.getY(i)*(V1-V0));
-    const panel=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({map:tex,roughness:1}));panel.name=n;panel.position.set(x,y,z);group.add(panel);
+  ow('hall pale framed notice',-12.77,2.02,-51.065,1.19,.65,.084,iron);
+  ow('hall notice behind glass',-12.77,2.02,-51.019,1.11,.56,.013,oppositeWhite);
+  ow('hall small wall plate',-7.82,2.10,-51.07,.42,.36,.068,'wood');
+  ow('hall ground white canopy',-12,2.57,-50.67,10.0,.14,1.22,hallTrim);
+  ow('hall upper balcony slab',-11.79,3.60,-51.095,9.72,.17,1.89,hallTrim);
+  for(const x of [-13.99,-10.10]){
+    ow('hall upper window dark inset',x,5.43,-51.076-recess,1.81,1.60,.058,hallDark);
+    for(const xx of [x-.943,x+.943])ow('hall upper window pale jamb',xx,5.43,-51.03-recess,.093,1.72,.16,hallTrim);
+    for(const y of [4.59,6.27])ow('hall upper window pale sill',x,y,-51.01-recess,2.0,.093,.21,hallTrim);
+    for(let j=-8;j<=8;j++)ow('hall upper iron window bars',x+j*.104,5.43,-51.002-recess,.021,1.64,.025,iron);
+    for(const y of [4.91,5.17,5.44,5.71,5.98])ow('hall upper window grille rail',x,y,-50.981-recess,1.81,.022,.024,iron);
   }
-  hallPhoto('Opposite bank hall original sign',-12,2.94,3.50,.79,[408,567,611,641]);
-  hallPhoto('Opposite bank hall original relief emblem',-12,7.4,1.28,1.40,[444,320,545,432],-50.94); // on the gable face (it hung 0.9 m in front of it)
-  ow('hall left balcony side parapet',-16.76,3.83,-54.15,.17,.62,7.35);
+  // The gable is a plastered wall all the way up. Only the two slopes
+  // carry sheet roofing, leaving the pale emblem in the same wall plane.
+  const hallGable=new THREE.Shape();
+  hallGable.moveTo(-4.65,7.94);hallGable.lineTo(0,9.54);hallGable.lineTo(4.65,7.94);hallGable.closePath();
+  const peak=new THREE.Mesh(new THREE.ExtrudeGeometry(hallGable,{depth:18-recess,bevelEnabled:false}),oppositeWhite);
+  peak.name='Opposite bank hall white front gable';peak.position.set(-12,0,-69.1);group.add(peak);
+  const hallRoof=new THREE.Group();hallRoof.name='Opposite bank hall shallow gray roof';
+  group.add(hallRoof);K.roofs.push(hallRoof);
+  for(const side of [-1,1]){
+    const x=-12+side*5.06;
+    K.beam(hallRoof,'Hall roof sheet',[x,7.855,-60.1],[-12,9.60,-60.1],.133,materials.roofConcrete,18.84);
+    K.beam(hallRoof,'Hall sloping bargeboard',[x,7.83,-50.71],[-12,9.575,-50.71],.30,hallTrim,.184);
+  }
+  K.box(hallRoof,'Hall ridge capping',-12,9.617,-60.1,.22,.16,18.84,hallTrim);
+  for(const y of [2.66,3.15])ow('hall lower balcony white rail',-12,y,-50.15,9.9,.11,.15,hallTrim);
+  // The three-dimensional balusters sit in the same frame as the rail.
+  const turned=new THREE.LatheGeometry([[.049,-.192],[.046,-.14],[.073,-.061],[.07,.001],[.041,.112],[.063,.16],[.063,.192]].map(p=>new THREE.Vector2(...p)),8);
+  for(let i=-26;i<=26;i++){
+    instance('Opposite bank hall balcony balusters',turned,hallTrim,[-12+i*.186,2.905,-50.15],[1,1,1]);
+  }
+  for(const side of [-1,1]){
+    ow('hall rail end block',-12+side*4.94,2.91,-50.16,.153,.60,.22,hallTrim);
+    ow('hall rail return',-12+side*4.94,2.91,-50.664,.153,.60,.92,hallTrim);
+  }
+  ow('hall red awning fascia',-12,2.553,-50.06,9.98,.08,.051,'red');
+  // The lettering comes from the approved flat sign. Its surround,
+  // cap and the spindle shadows are modelled at their actual depths.
+  const hallPrint=new THREE.TextureLoader().load('./assets/house-upper-ahead.jpg');
+  hallPrint.colorSpace=THREE.SRGBColorSpace;hallPrint.anisotropy=4;
+  const ink=new THREE.MeshStandardMaterial({map:hallPrint,roughness:1});
+  function hallPhoto(n,x,y,z,w,h,[x0,y0,x1,y1]){
+    const geo=new THREE.PlaneGeometry(w,h),uv=geo.attributes.uv;
+    for(let i=0;i<uv.count;i++){
+      uv.setXY(i,(x0+(x1-x0)*uv.getX(i))/2048,1-(y1-(y1-y0)*uv.getY(i))/1536);
+    }
+    const panel=new THREE.Mesh(geo,ink);panel.name=n;panel.position.set(x,y,z);group.add(panel);
+  }
+  const arch=new THREE.Shape();
+  arch.moveTo(-1.61,0);arch.lineTo(-1.61,.70);
+  arch.quadraticCurveTo(0,1.22,1.61,.70);arch.lineTo(1.61,0);arch.closePath();
+  const backing=new THREE.Mesh(new THREE.ExtrudeGeometry(arch,{depth:.095,bevelEnabled:false}),hallTrim);
+  backing.name='Opposite bank hall arched sign backing';backing.position.set(-12,2.54,-50.083);group.add(backing);
+  hallPhoto('Opposite bank hall original sign',-12,2.936,-49.985,2.29,.687,[492,654,621,694]);
+  // Rounded, shallow plaster relief under the peak. Its shadow belongs
+  // on the gable itself, without the rectangular patch of photographed sky.
+  const plasterLine=points=>{
+    const path=new THREE.CatmullRomCurve3(points.map(([x,y])=>new THREE.Vector3(x,y,0)));
+    const curve=new THREE.Mesh(new THREE.TubeGeometry(path,points.length*4,.041,7,false),oppositeWhite);
+    curve.name='Opposite bank hall plaster relief';curve.position.set(-12,8.09,-51.088-recess);
+    group.add(curve);
+  };
+  plasterLine([[-.54,.17],[-.47,.31],[-.29,.35],[-.16,.28],[-.16,.13],[-.31,.01],[-.21,.04],[-.057,-.025],[-.064,-.266],[-.235,-.447],[-.47,-.421],[-.61,-.24],[-.537,-.148],[-.32,-.238]]);
+  plasterLine([[-.067,-.095],[.093,-.065],[.289,.134],[.47,.103],[.55,-.08],[.502,-.294],[.369,-.372],[.26,-.227],[.297,-.083]]);
+  plasterLine([[-.038,.43],[.137,.303],[.316,.29],[.493,.416]]);
+  plasterLine([[.202,.495],[.231,.535],[.27,.501],[.242,.463],[.202,.495]]);
+  ow('hall side gallery slab',-17.18,3.60,-54.32,1.06,.17,8.48,hallTrim);
+  ow('hall left balcony side parapet',-17.62,4.08,-54.4,.17,.80,8.3,hallTrim);
+  ow('hall balcony end parapet',-17.18,4.08,-50.16,1.06,.80,.17,hallTrim);
   // 15.11.58 / 15.30.09 (photo review): the hall is as tall as it is wide and runs far back under one
   // grey sheet roof; its east flank is a grey concrete frame, each upper bay a window under red brick lattice.
   {const frame=new THREE.MeshStandardMaterial({color:'#9b9b95',roughness:.95}),lattice=new THREE.MeshStandardMaterial({color:'#a0513a',roughness:.97});
-   ow('hall flank grey upper frame',-7.325,5.9,-60.35,.04,4.05,17.5,frame);
-   for(let i=0;i<7;i++)ow('hall flank grey post',-7.29,5.9,-51.6-i*2.9,.06,4.05,.25,frame);
-   for(let i=0;i<6;i++){const zb=-53.05-i*2.9;
-     ow('hall flank window',-7.29,5.2,zb,.05,1.3,.9,materials.darkSoil);
-     ow('hall flank brick lattice',-7.29,7.2,zb,.05,1.0,2.2,lattice);
-     for(let j=1;j<4;j++)ow('hall flank lattice shadow course',-7.262,6.7+j*.25,zb,.012,.035,2.1,materials.darkSoil);}}
+   ow('hall flank grey upper frame',-7.325,5.80,-60.58,.065,4.26,17.0,frame);
+   for(let i=0;i<7;i++)ow('hall flank grey post',-7.29,5.80,-52.2-i*2.78,.10,4.26,.25,frame);
+   for(let i=0;i<6;i++){const zb=-53.59-i*2.78;
+     ow('hall flank window',-7.282,5.2,zb,.05,1.3,.94,hallDark);
+     ow('hall flank window sill',-7.23,4.53,zb,.164,.092,1.09,hallTrim);
+     for(let j=-3;j<=3;j++)ow('hall flank window bars',-7.248,5.2,zb+.117*j,.024,1.28,.022,iron);
+     ow('hall flank lattice recess',-7.287,7.11,zb,.04,1.01,2.39,materials.darkSoil);
+     for(let j=0;j<=4;j++)ow('hall flank lattice course',-7.24,6.60+j*.25,zb,.107,.103,2.46,lattice);
+     for(let j=0;j<4;j++)for(let k=-4;k<=4;k++){
+       blockBatch('Opposite bank hall lattice brick',lattice,-7.24,6.725+j*.25,zb+k*.25+(j%2-.5)*.125,.10,.15,.125);
+     }
+   }}
   // Low white house, with flat weathered roof, shuttered windows and side porch.
   ow('low house body',6,1.73,-55.4,11.5,2.96,6.0,oppositeWhite,true);
   ow('low house worn plinth',6,.25,-55.4,11.65,.5,6.12,materials.path);
@@ -1332,9 +1593,9 @@ export function buildLandscape(K, {mobile=false}={}) {
     for(let j=0;j<9;j++)ow('low house shutter slat',x,1.41+j*.124,-52.32,.79,.043,.035,materials.mortar);
   }
   ow('low house blank central window',6,1.99,-52.36,.94,1.01,.055);
-  ow('low house porch slab',-.85,.15,-55.0,2.6,.15,5.4,materials.path);K.surface(-.85,-55,2.6,5.4,.225);
-  for(const z of [-52.65,-56.9])ow('low house slender porch column',-1.8,1.50,z,.18,2.64,.18,oppositeWhite,true);
-  ow('low house porch canopy',-1.15,2.93,-55,3.1,.16,5.8,materials.roofConcrete);
+  ow('low house porch slab',-.54,.002,-55.0,1.94,.446,5.4,materials.path);K.surface(-.54,-55,1.94,5.4,.225);
+  for(const z of [-52.65,-56.9])ow('low house slender porch column',-1.06,1.535,z,.18,2.66,.18,oppositeWhite,true);
+  ow('low house porch canopy',-.73,2.93,-55,2.25,.16,5.8,materials.roofConcrete);
   ow('low house laundry line',6,.98,-51.95,5.5,.022,.022,materials.mortar);
   for(const [x,c] of [[4.7,'#797e88'],[5.6,'#62afba'],[6.5,'#b9b6ae']])ow('low house hanging cloth',x,.66,-51.95,.71,.63,.018,new THREE.MeshStandardMaterial({color:c,roughness:1,side:THREE.DoubleSide}));
   // Houses beyond the pavilion: a pink tall section and connected low tiled rooms.
@@ -2209,7 +2470,7 @@ export function buildLandscape(K, {mobile=false}={}) {
     if(i%3===0){
       const h=range(.7,1.65),turn=range(0,6.28);
       const root=lanePlant(t,side,Math.max(.50,off-2.05));
-      instance('Roadside irregular grass tufts',grassGeometry,materials.grass,root,[.71,h*.55,.71],new THREE.Quaternion().setFromAxisAngle(up,turn));
+      instance('Roadside irregular grass tufts',grassGeometry,grassTufts,root,[.71,h*.55,.71],new THREE.Quaternion().setFromAxisAngle(up,turn));
     }
   }
   // Each weed clump has three connected stems and leaves, with the stem bases at ground level.
@@ -2274,8 +2535,9 @@ export function buildLandscape(K, {mobile=false}={}) {
   // The upper-gallery temple photos show dense palms directly behind the court.
   // Keep this grove behind the established temple footprint, separate from the
   // neighboring building's grove; individual tree positions are estimated.
-  for(let row=0;row<4;row++)for(let col=0;col<12;col++)palm(24+col*3.4+range(-.6,.6),50.5+row*4.3+range(-.7,.7),range(14,21),true);
-  for(const p of [[28,51.5,19],[37,55.5,23],[45,50.5,21],[55,52.5,20],[60,58.5,23],[33,66.5,22],[50,67.5,22]])palm(...p);
+  const groveEdge=Math.max(50.5,47.2+K.templeShiftZ);
+  for(let row=0;row<4;row++)for(let col=0;col<12;col++)palm(24+col*3.4+range(-.6,.6),groveEdge+row*4.0+range(-.7,.7),range(14,21),true);
+  for(const p of [[28,51.5,19],[37,55.5,23],[45,51.3,21],[55,52.5,20],[60,58.5,23],[33,66.5,22],[50,67.5,22]])palm(...p);
   for(let i=0;i<12;i++)broadleaf(25+i*3.3,55.5+range(0,12),range(9,14),range(3,4.3));
   for(let i=0;i<65;i++)shrub(range(24,64),range(48.5,64.5),range(.9,1.6));
 
@@ -2594,22 +2856,43 @@ export function buildLandscape(K, {mobile=false}={}) {
     bloom.computeVertexNormals();
     const stem=new THREE.MeshStandardMaterial({color:'#6d784d',roughness:.95});
     const leafTints=['#4a623d','#687943','#71894d','#566d45'].map(color=>new THREE.Color(color));
-    const flowerTints=['#8f6396','#ad7a9d','#ac88af','#bd97b6'].map(color=>new THREE.Color(color));
+    const flowerTints=['#a455a0','#c279ae','#b88cbc','#e2a7ca'].map(color=>new THREE.Color(color));
     const planting=[
       [-4.50,-9.44,.43,.25,.71,19],[-4.35,-9.10,.27,.16,.66,14],[-3.74,-9.53,.43,.20,.80,30],
       [-3.58,-9.14,.32,.17,.68,12],[-2.97,-9.40,.47,.24,.73,32],
       [-2.12,-9.57,.46,.15,.63,15],[-1.48,-9.35,.42,.23,.66,20],[-.74,-9.50,.34,.20,.58,13],
       [-.03,-9.46,.43,.19,.66,17],[.72,-9.44,.41,.14,.55,14],[1.38,-9.50,.32,.14,.41,8],
     ];
+    // The two paired stair heads are kept clear. Flowers in 15.23.38
+    // spill over the upper masonry. The verge in 15.23.08 is taller and
+    // broken by bare patches along both sides of the narrow path.
+    for(const [z,reach,h,density] of [[-10.2,.85,.95,54],[-11.3,.84,1.05,43],[-13.15,1.24,.84,47],
+      [-15.2,1.25,.68,30],[-16.9,.56,.54,13],[-19.94,.63,.72,28],[-21.27,.86,.99,42],
+      [-22.81,.76,.83,33],[-26.65,1.0,.82,35],[-28.0,1,.96,40],[-30.56,1.34,1.04,54],
+      [-32.52,1.0,.91,33],[-33.55,.63,.72,18]]){
+      planting.push([-5.75+.15*Math.sin(z),z,.43,reach,h,density]);
+    }
+    for(const [start,end] of [[-.7,11.6],[14.8,32.5],[35.6,49.1]]){
+      for(let x=start+.55;x<end;x+=1.25+plantNoise(x,end)*1.05){
+        const h=.57+plantNoise(end,x)*.56;
+        planting.push([x,-37.78-.31*plantNoise(x,22),.74,.48,h,21]);
+        if(plantNoise(8,x)>.24)planting.push([x-.13,-36.01,.43,.125,h*.75,10]);
+      }
+    }
+    const twig=new THREE.CylinderGeometry(.36,.55,1,4,1,true);
     for(const [cx,cz,rx,rz,maxHeight,count] of planting)for(let i=0;i<count;i++){
       const angle=randomPlant()*Math.PI*2,radius=Math.sqrt(randomPlant());
       const x=cx+Math.cos(angle)*rx*radius,z=cz+Math.sin(angle)*rz*radius;
       const h=maxHeight*(.43+.57*randomPlant())*(1-.17*radius);
       const dx=(randomPlant()-.5)*.24,dz=(randomPlant()-.28)*.22;
-      const root=[x,.015,z];
-      const mid=[x+dx*.31,h*.55,z+dz*.31],top=[x+dx,h,z+dz];
-      segment('Verge balsam rooted stems',stem,root,mid,.005,.0035);
-      segment('Verge balsam rooted stems',stem,mid,top,.0035,.0018);
+      // Final coordinates let both parts of a stem share the same grade.
+      const y=cx>bankEnd?(cz< -30?FAR_TOP:.015):Math.max(.013,grade(x,z)-.021);
+      const root=[x,y,z],mid=[x+dx*.31,y+h*.55,z+dz*.31],top=[x+dx,y+h,z+dz];
+      const keep=!mobile||i%2===0||cz> -10;
+      if(keep){
+        segment('Verge balsam rooted stems',stem,root,mid,.005,.0035,twig,rooted);
+        segment('Verge balsam rooted stems',stem,mid,top,.0035,.0018,twig,rooted);
+      }
       const rotation=randomPlant()*Math.PI*2;
       for(let j=0;j<6;j++){
         const t=.20+j*.14;
@@ -2618,13 +2901,13 @@ export function buildLandscape(K, {mobile=false}={}) {
         const yaw=rotation+j*2.4+(randomPlant()-.5)*.7;
         const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(.20,yaw,.05+randomPlant()*.62,'YXZ'));
         const size=(.115+randomPlant()*.082)*(1-t*.38);
-        instance('Verge balsam narrow leaves',leaves,foliage,point,[size,size,size],q,leafTints[(i+j)%leafTints.length]);
+        if(keep)rooted('Verge balsam narrow leaves',leaves,foliage,point,[size,size,size],q,leafTints[(i+j)%leafTints.length]);
       }
       if(randomPlant()<.63){
         const yaw=rotation+(randomPlant()-.5)*1.3;
         const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.2-randomPlant()*.8,yaw,randomPlant()*2,'YXZ'));
-        const size=.016+randomPlant()*.015;
-        instance('Verge balsam small mauve flowers',bloom,flower,top,[size,size,size],q,flowerTints[i%flowerTints.length]);
+        const size=.018+randomPlant()*.015;
+        if(keep)rooted('Verge balsam small mauve flowers',bloom,flower,top,[size,size,size],q,flowerTints[i%flowerTints.length]);
       }
     }
   }
@@ -2746,7 +3029,7 @@ export function buildLandscape(K, {mobile=false}={}) {
      const x=(r()*2-1)*vergeX,z=(r()*2-1)*vergeZ,d=distanceToPond(x,z);
      if(d<.24||d>(z<0?.67:.46))continue;
      const s=.13+r()*.16;
-     instance('Temple pond verge grass tufts',grassGeometry,materials.grass,[PX+x,.029,PZ+z],[s,s*.6,s],new THREE.Quaternion().setFromAxisAngle(up,r()*Math.PI*2));
+     instance('Temple pond verge grass tufts',grassGeometry,grassTufts,[PX+x,.029,PZ+z],[s,s*.6,s],new THREE.Quaternion().setFromAxisAngle(up,r()*Math.PI*2));
    }}
   }
 
@@ -2755,6 +3038,7 @@ export function buildLandscape(K, {mobile=false}={}) {
   // Separate low-detail batches keep the background inexpensive on phones.
   seed=591307;
   const farCrown=crownGeometry(1);
+  const lowerCanopy=denseCanopyGeometry(farCrown);
   const farLeaves=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:1,side:THREE.DoubleSide});
   const farFrondPositions=[],farFrondIndices=[];
   const frondHeight=t=>1.4*Math.sin(t*Math.PI)-1.65*t*t;
@@ -2784,11 +3068,11 @@ export function buildLandscape(K, {mobile=false}={}) {
     for(let j=0;j<7;j++){
       const a=j*2.4,spread=j?radius*.57:0;
       const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(range(-.2,.2),a,range(-.15,.15)));
-      instance('Horizon overlapping broadleaf crowns',farCrown,materials.foliage,
+      instance('Horizon overlapping broadleaf crowns',distantCanopy,canopyMaterial,
         [x+Math.cos(a)*spread,h-radius*.45+range(-2,2),z+Math.sin(a)*spread],
         [radius*range(.62,.86),radius*range(.64,.96),radius*range(.65,.91)],q,foliageColor());
     }
-    for(let j=0;j<3;j++)instance('Horizon dense lower foliage',farCrown,materials.foliage,
+    for(let j=0;j<3;j++)instance('Horizon dense lower foliage',lowerCanopy,canopyMaterial,
       [x+(j-1)*3,range(2.7,4.2),z+range(-3,3)],
       [range(4,6.5),range(4.3,6.5),range(4,6.5)],null,foliageColor());
     if(i%3===0){
@@ -2834,10 +3118,10 @@ export function buildLandscape(K, {mobile=false}={}) {
     const layer=plantNoise(px,pz),height=hillY(px,pz);
     const y=height+r*.12+crownLift*.75;
     const turn=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,crownTurn,0));
-    instance('Horizon overlapping broadleaf crowns',farCrown,materials.foliage,
+    instance('Horizon overlapping broadleaf crowns',distantCanopy,canopyMaterial,
       [px,y,pz],[r,r*crownSquash,r*.96],turn,crownTint);
     const size=r*(.43+layer*.21);
-    instance('Horizon overlapping broadleaf crowns',farCrown,materials.foliage,
+    instance('Horizon overlapping broadleaf crowns',distantCanopy,canopyMaterial,
       [px+Math.cos(crownTurn)*r*.68,y+r*.24,pz+Math.sin(crownTurn)*r*.68],
       [size,size*.84,size*.93],turn,crownTint.clone().multiplyScalar(.91+layer*.22));
   }
@@ -2846,22 +3130,25 @@ export function buildLandscape(K, {mobile=false}={}) {
   // behind the temple-side wing, between the house and the temple road. Own seed, restored
   // after, so the rest of the vegetation keeps its placement.
   {const saved=seed;seed=40517;
-   for(const [x,z,h,r] of [[13.9,8.2,6.8,2.9],[14.6,13.2,7.6,3.2],[13.4,18.4,6.4,2.8],[15.1,8.3,5.2,2.2],[16.1,9.6,6.2,2.7],[15.9,12.0,5.6,2.5]])broadleaf(x,z,h,r);
+   for(const [x,z,h,r] of [[13.9,8.2,6.8,2.9],[14.6,13.2,7.6,3.2],[13.4,18.4,6.4,2.8],[15.1,8.3,5.2,2.2],[16.1,9.6,6.2,2.7],[15.9,12.0,5.6,2.5]])broadleaf(x,z,h,r,false,openTreeCanopy);
    for(let i=0;i<46;i++){const x=range(12.2,16.1),z=range(6.2,20.5),size=range(.7,1.45);if(x>13.2&&Math.abs(z-7.2)<1.3)continue;shrub(x,z,size);} // the roadside taps stay open
    seed=saved;}
-  // Flush all repeat details into one draw call per geometry/material family.
-  for (const [name, batch] of batches) {
-    const mesh = new THREE.InstancedMesh(batch.geometry, batch.material, batch.instances.length);
-    mesh.name = name;
-    batch.instances.forEach((entry, i) => {
-      mesh.setMatrixAt(i, entry.matrix);
-      if (entry.color) mesh.setColorAt(i, entry.color);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    mesh.computeBoundingBox(); mesh.computeBoundingSphere();
-    group.add(mesh);
+  function addBatches(collection,parent=group){
+    for (const [name, batch] of collection) {
+      const mesh = new THREE.InstancedMesh(batch.geometry, batch.material, batch.instances.length);
+      mesh.name = name;
+      batch.instances.forEach((entry, i) => {
+        mesh.setMatrixAt(i, entry.matrix);
+        if (entry.color) mesh.setColorAt(i, entry.color);
+      });
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingBox(); mesh.computeBoundingSphere();
+      mesh.castShadow=mesh.receiveShadow=true;
+      parent.add(mesh);
+    }
   }
+  addBatches(batches);
   group.traverse(object => { if (object.isMesh) { const far=/^(Horizon |Distant forested)/.test(object.name); object.castShadow = !far; object.receiveShadow = !far; } });
   K.labels.push({ text: 'Temple tank · stepped stone banks', position: [0, .4, -11.0] });
   K.labels.push({ text: 'Coconut and areca grove', position: [-6, 1.3, 31] });
@@ -2869,7 +3156,7 @@ export function buildLandscape(K, {mobile=false}={}) {
   // The satellite refit brought the far bank 6 m nearer the lane (z -43 -> -37). Objects
   // wholly beyond the old bank line keep their distance from it: whole meshes move, and
   // instanced groves move only their instances south of the line.
-  {const FAR_SHIFT=6,line=-41.5,box3=new THREE.Box3(),m=new THREE.Matrix4(),p=new THREE.Vector3();
+  {const FAR_SHIFT=refitShift,line=refitLine,box3=new THREE.Box3(),m=new THREE.Matrix4(),p=new THREE.Vector3();
    group.updateMatrixWorld(true);
    for(const o of group.children){
      if(!o.isMesh&&!o.isGroup)continue;
@@ -2882,43 +3169,78 @@ export function buildLandscape(K, {mobile=false}={}) {
    for(const l of K.labels)if(l.position[2]<line)l.position=[l.position[0],l.position[1],l.position[2]+FAR_SHIFT];}
   // The ground behind the far bank stands at the wall top (FAR_TOP): everything beyond it
   // is lifted, and earth slopes fall away at both ends of the tank.
-  {const x0=-5.2,x1=50.2,fall=4.7,edge=-37.83,back=-117,b3=new THREE.Box3(),m=new THREE.Matrix4(),p=new THREE.Vector3(),c=new THREE.Vector3();
-   const lift=x=>x<x0?Math.max(0,1-(x0-x)/fall)*FAR_TOP:x>x1?Math.max(0,1-(x-x1)/fall)*FAR_TOP:FAR_TOP;
+  // At the west end the slope wraps behind the corner steps. This keeps
+  // the hall forecourt low and the earth clear of its ground-floor windows.
+  {const x0=bankEnd,x1=50.2,fall=bankWidth,edge=bankEdge,back=-117,b3=new THREE.Box3(),m=new THREE.Matrix4(),p=new THREE.Vector3(),c=new THREE.Vector3();
    group.updateMatrixWorld(true);
    for(const o of [...group.children]){
      if(o.name.startsWith('Opposite bank hall'))continue; // the hall stays rigid on its own ground (its east parts were being lifted piecemeal)
      if(o.isInstancedMesh){let moved=false;for(let k=0;k<o.count;k++){o.getMatrixAt(k,m);p.setFromMatrixPosition(m);
-       if(p.z<edge-.05){const l=lift(p.x);if(l){m.elements[13]+=l;o.setMatrixAt(k,m);moved=true;}}}
+       if(p.z<edge-.05){const l=lift(p.x,p.z);if(l){m.elements[13]+=l;o.setMatrixAt(k,m);moved=true;}}}
        if(moved){o.instanceMatrix.needsUpdate=true;o.computeBoundingSphere?.();o.computeBoundingBox?.();}continue;}
      if(!o.isMesh&&!o.isGroup)continue;
      // These steps already rise to FAR_TOP; translating their upper blocks a
      // second time separates the visible flight from its continuous nav ramp.
      if(/^(far bank corner steps|pavilion bank entry)/.test(o.name))continue;
-     b3.setFromObject(o);if(b3.isEmpty()||b3.max.z>=edge-.05)continue;o.position.y+=lift(b3.getCenter(c).x);}
-   for(const q of K.colliders)if(q.maxZ<edge-.05){const l=lift((q.minX+q.maxX)/2);q.bottom+=l;q.top+=l;}
-   for(const r of K.surfaces)if(r.z+r.d/2<edge)r.y+=lift(r.x);
-   for(const r of K.ramps)if(r.z+r.d/2<edge){const l=lift(r.x);r.lowY+=l;r.highY+=l;}
-   for(const l of K.labels)if(l.position[2]<edge)l.position=[l.position[0],l.position[1]+lift(l.position[0]),l.position[2]];
+     b3.setFromObject(o);if(b3.isEmpty()||b3.max.z>=edge-.05)continue;
+     if(o.name==='irregular shaded grass patch'&&b3.min.x<x0+shift&&b3.max.x>x0-fall){
+       group.remove(o);o.geometry.dispose();continue;
+     }
+     b3.getCenter(c);
+     o.position.y+=lift(c.x,c.z);}
+   for(const q of K.colliders)if(q.maxZ<edge-.05){const l=lift((q.minX+q.maxX)/2,(q.minZ+q.maxZ)/2);q.bottom+=l;q.top+=l;}
+   for(const r of K.surfaces)if(r.z+r.d/2<edge)r.y+=lift(r.x,r.z);
+   for(const r of K.ramps)if(r.z+r.d/2<edge){const l=lift(r.x,r.z);r.lowY+=l;r.highY+=l;}
+   for(const l of K.labels)if(l.position[2]<edge)l.position[1]+=lift(l.position[0],l.position[2]);
    // Weedy ground rather than bare laterite, with a worn footpath along the bank top.
-   const earth=verge.clone(),zc=(edge+back)/2,d=edge-back;earth.color.set('#d7d9c3'); // the same worn turf as the other banks, a little duller (it was one flat olive)
-   for(const [a,b] of [[x0,-3.5],[-1.1,32.9],[35.1,x1]]){
-     box('Far bank raised earth terrace',(a+b)/2,(FAR_TOP-.3)/2,zc,b-a,FAR_TOP+.3,d,earth);K.surface((a+b)/2,zc,b-a,d,FAR_TOP);
+   const earth=verge.clone();earth.color.set('#d7d9c3'); // the same worn turf as the other banks, a little duller (it was one flat olive)
+   for(const [a,b,end] of [[x0,-3.5,bend],[-1.1,32.9,back],[35.1,x1,back]]){
+     const z=(edge+end)/2;
+     box('Far bank raised earth terrace',(a+b)/2,(FAR_TOP-.3)/2,z,b-a,FAR_TOP+.3,edge-end,earth);
+     K.surface((a+b)/2,z,b-a,edge-end,FAR_TOP);
    }
-   box('Far bank earth behind corner stair',-2.3,(FAR_TOP-.3)/2,(-38.4+back)/2,2.4,FAR_TOP+.3,-38.4-back,earth);K.surface(-2.3,(-38.4+back)/2,2.4,-38.4-back,FAR_TOP);
+   // Behind the first part of the landing the slope swings east. Carry
+   // its toe past the canopy so the ground floor keeps its headroom.
+   box('Far bank earth behind corner stair',-2.3,(FAR_TOP-.3)/2,(-38.4+bend)/2,2.4,FAR_TOP+.3,-38.4-bend,earth);
+   K.surface(-2.3,(-38.4+bend)/2,2.4,-38.4-bend,FAR_TOP);
    box('Far bank earth behind pavilion entry',34,(FAR_TOP-.3)/2,(-38.8+back)/2,2.2,FAR_TOP+.3,-38.8-back,earth);K.surface(34,(-38.8+back)/2,2.2,-38.8-back,FAR_TOP);
    // A continuous wedge on each side bears against the terrace. Keep the
    // full width of each ramp together at the far-bank remap boundary.
    for(const side of [-1,1]){
-     const x=side<0?x0-fall/2:x1+fall/2;
-     const z=zc+farZ(edge)-farZ(edge,x);
-     const slope=box('Far bank earth slope',x,(FAR_TOP-.3)/2,z,fall,FAR_TOP+.3,d,earth);
+     const x=side<0?x0+shift-fall/2:x1+fall/2;
+     const front=side<0?yard:edge;
+     const z=(front+back)/2+farZ(front)-farZ(front,x);
+     const slope=box('Far bank earth slope',x,(FAR_TOP-.3)/2,z,fall,FAR_TOP+.3,front-back,earth);
      const pos=slope.geometry.attributes.position;
      for(let i=0;i<pos.count;i++)if(pos.getY(i)>0&&pos.getX(i)*side>0)
        pos.setY(i,-slope.position.y);
      slope.geometry.computeVertexNormals();
-     K.ramp(x,z,fall,d,side<0?'x':'-x',0,FAR_TOP);
+     K.ramp(x,z,fall,front-back,side<0?'x':'-x',0,FAR_TOP);
    }
-   for(const [a,b] of [[x0,-3.5],[-1.1,32.9],[35.1,x1]])box('Far bank worn footpath along the bank top',(a+b)/2,FAR_TOP+.01,edge-.65,b-a,.02,1.3,lateritePath);}
+   // The opposite-bank footpath is a narrow trace in the grass, with
+   // compacted red earth down its centre and broken, overgrown edges.
+   const trail=new THREE.MeshStandardMaterial({roughness:1,map:K.weatheredMap(152308,(u,v,n,g)=>{
+     const grit=n(247,29)+.77*n(137,23)+g;
+     const dust=n(17,3)+.56*n(42,9)+.23*grit;
+     const offset=1.84*(v-.38)+.091*n(6,2)+.055*n(21,4);
+     const wear=1-smooth(Math.abs(offset)+.047*dust+.038*grit,.105,.42);
+     const growth=smooth(n(66,7)+.62*n(127,19)+.3*grit,.42,1.88);
+     const worn=wear*(1-.51*growth);
+     const earth=94+13*dust+16*grit+8*g;
+     const turf=80+12*dust+12*grit+12*g;
+     return [turf+(earth+46-turf)*worn,turf+16+(earth-turf-16)*worn,turf-31+(earth-23-turf+31)*worn];
+   },1024,160)});
+   trail.name='Narrow far bank earth trail';
+   for(const [a,b] of [[x0,-3.5],[-1.1,32.9],[35.1,x1]]){
+     const width=b-a,depth=1.84;
+     const path=box('Far bank worn footpath along the bank top',(a+b)/2,FAR_TOP-.012,edge-depth/2,width,.032,depth,trail);
+     const {position,uv}=path.geometry.attributes;
+     for(let i=0;i<position.count;i++){
+       const z=position.getZ(i);
+       uv.setXY(i,(position.getX(i)+path.position.x)/14.3,.5+z/depth);
+     }
+   }
+  }
   // Bring the far bank closer (see farZ): move what lies beyond, stretch what spans.
   {const b3=new THREE.Box3(),m=new THREE.Matrix4(),p=new THREE.Vector3();
    group.updateMatrixWorld(true);
@@ -2954,8 +3276,10 @@ export function buildLandscape(K, {mobile=false}={}) {
      const t=spans[o.name];if(!t||!o.isMesh)continue;b3.setFromObject(o);
      o.scale.z*=(t[1]-t[0])/(b3.max.z-b3.min.z);o.position.z+=(t[0]+t[1])/2-(b3.min.z+b3.max.z)/2;}}
   // User's 15.30.09 note: the hall (Vipra Bhavan) stands a little further right, about 2 m east.
-  {const DX=2,b3=new THREE.Box3();
-   for(const o of group.children){if(o.isInstancedMesh||!o.name.startsWith('Opposite bank hall')||o.name.endsWith('dirt approach'))continue;o.position.x+=DX;}
+  {const DX=2;
+   for(const o of group.children){
+     if(o.name.startsWith('Opposite bank hall')&&!o.name.endsWith('dirt approach'))o.position.x+=DX;
+   }
    for(const c of K.colliders)if(c.minX>-17.2&&c.maxX<-6.8&&c.minZ>-62&&c.maxZ<-42.5){c.minX+=DX;c.maxX+=DX;}}
   // 15.11.58 / 15.30.09 against 15.23.35: the treads are dark (wet, mossy) and the faces greyer, so the
   // top face of every tank course gets its own darker material. Done last, after the passes that move courses.
@@ -2965,104 +3289,193 @@ export function buildLandscape(K, {mobile=false}={}) {
   // 15.25.49 (owner note, Oct 4) / 15.26.49: a brown/gravel vehicle corridor,
   // then high irregular greenery, not a neat red footpath across mown grass.
   // Add at final world coordinates so the older far-bank warp cannot distort this belt.
-  // Width (2.6 +/- .2 m) and 5..8 m foliage height are estimates; lake edge, terrain,
-  // wall/stairs, existing palms, navigation and saved alignment poses stay fixed.
+  // Width (2.6 +/- .2 m) and 5..8 m foliage height are estimates. The return
+  // follows the foot of the raised bank without moving the wall or steps.
   // Stop 5 cm before the retained north connecting path's raised edge (z -11.2).
   {const north=-11.25,south=-35.8,lakeEdge=-7.25,steps=31,p=[],uv=[];
    const west=z=>lakeEdge-(2.6+.2*Math.sin((z-north)*.48));
-   const add=v=>{p.push(...v);uv.push((lakeEdge-v[0])/(lakeEdge-west(v[2])),v[2]/5);};
+   const add=v=>{p.push(...v);uv.push(0,0);};
    const quad=(a,b,c,d)=>{for(const v of [a,b,c,a,c,d])add(v);};
    for(let i=0;i<steps;i++){
      const a=north+(south-north)*i/steps,b=north+(south-north)*(i+1)/steps;
-     const an=[west(a),.026,a],al=[lakeEdge,.026,a],bn=[west(b),.026,b],bl=[lakeEdge,.026,b];
-     const low=v=>[v[0],0,v[2]],an0=low(an),al0=low(al),bn0=low(bn),bl0=low(bl);
-     quad(an,al,bl,bn);quad(an0,bn0,bl0,al0);quad(an,bn,bn0,an0);quad(al,al0,bl0,bl);
-     if(i===0)quad(an,an0,al0,al);if(i===steps-1)quad(bn,bl,bl0,bn0);
+     const section=z=>[[west(z),.017,z],[west(z)+.135,.026,z],[lakeEdge-.135,.026,z],[lakeEdge,.017,z]];
+     const A=section(a),B=section(b),low=([x,y,z])=>[x,0,z];
+     for(let j=0;j<3;j++){
+       quad(A[j],A[j+1],B[j+1],B[j]);
+       quad(low(A[j]),low(B[j]),low(B[j+1]),low(A[j+1]));
+       if(i===0)quad(A[j],low(A[j]),low(A[j+1]),A[j+1]);
+       if(i===steps-1)quad(B[j],B[j+1],low(B[j+1]),low(B[j]));
+     }
+     quad(A[0],B[0],low(B[0]),low(A[0]));
+     quad(A[3],low(A[3]),low(B[3]),B[3]);
    }
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
+   // One continuous colour field follows the road, gravel shoulders, verge
+   // and the turn below Vipra Bhavan. Texture coordinates are world metres.
    const mud=new THREE.MeshStandardMaterial({map:K.weatheredMap(152549,(u,v,n,g)=>{
-     const grain=n(93,156)+.7*n(161,235)+g;
-     const fines=n(6,10)+.4*n(15,21)+.38*grain;
-     const edge=Math.min(u,1-u),wheel=1-smooth(Math.abs(edge-.23+.017*fines),0,.085);
-     const moss=1-smooth(edge+.025*fines+.014*g,.004,.060);
-     const y=94+9*fines+9*grain+7*wheel+14*smooth(grain,1.25,1.83);
-     return [y+35-32*moss,y+5*moss,y-21-12*moss];
-   },256,512),roughness:1});
+     const x=-21.5+21*u,z=-44.7+38*v;
+     const stones=n(173,239)+.58*n(227,193)+g;
+     const fines=.76*n(9,18)+.61*n(33,55)+.36*n(57,99)+.18*stones;
+     const turn=smooth(-z,33,38.6);
+     const center=-8.6-.17*Math.cos(z*.60)+.10*n(8,12)-2.1*turn;
+     const offset=(x-center)/(1+.85*smooth(z,-13,-8.7)+.55*turn);
+     const grass=n(17,34)+.65*n(36,70)+.55*n(84,169)+.28*stones;
+     const lane=smooth(z+.25*grass,-9.68,-7.67);
+     const farPath=1-smooth(Math.abs(z+36.58+.10*fines)+.045*stones,.17,.56+.41*smooth(-x,5.5,9.2));
+     const apron=smooth(-z+.35*fines,38.0,42.2)*(1-smooth(x+.40*grass,-8.1,-6.1));
+     const sidePath=1-smooth(Math.abs(x+17.75)+.10*fines,.58,1.80);
+     const width=Math.abs(offset)+.12*grass+.09*fines;
+     const ruts=1-smooth(Math.abs(Math.abs(offset)-.70+.11*fines),.045,.34);
+     const trail=(1-smooth(width,1.01,1.62))*(1-smooth(-z,38.5,41.1));
+     const moss=smooth(grass+1.3*Math.max(0,.49-width)-1.3*ruts,.65,1.75);
+     const bare=Math.max(lane,farPath,apron,trail*(1-.45*moss),sidePath*smooth(-z,33,36));
+     const flecks=32*smooth(stones,1.15,1.94)-38*smooth(-stones,1.28,2.12);
+     const gravel=(1-lane)*(.82*smooth(-offset+.54*fines,.05,1.28)+.33*smooth(fines,.32,1.43));
+     const soil=95+10*fines+(5+6*lane)*stones+13*ruts*(1-lane)+flecks+4*turn+4*g+5*lane;
+     const lime=94+9*grass+11*stones+9*g-18*smooth(-x,10,11.4)-10*smooth(x,-6.7,-5.6);
+     const litter=smooth(fines+.34*grass,.17,1.46);
+     return [lime+22*litter+(soil+33-15*gravel+15*lane-lime-22*litter)*bare,
+       lime+13-7*litter+(soil+3+9*gravel-lime-13+7*litter)*bare,
+       lime-32+10*litter+(soil-15+26*gravel-6*lane-lime+32-10*litter)*bare];
+   },768,1536),roughness:1});
    mud.name='west bank brown gravel road';
-   const road=new THREE.Mesh(g,mud);road.name='West bank vehicle-width brown mud road';road.receiveShadow=true;group.add(road);
-   let n=152649;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-   // Low herbs on the lake side of the track leave both stair heads and the track open.
-   const lowHerbs=new THREE.InstancedMesh(roadWeed,sprayMaterial,57);
-   lowHerbs.name='West bank low herbs on the lake-side verge';
-   const herbColors=['#61734a','#566944','#6d7b4b'].map(color=>new THREE.Color(color));
-   const herbPose=new THREE.Object3D();
-   let herbIndex=0;
-   for(const [cx,cz,count] of [[-5.98,-33.1,6],[-6.11,-30.4,8],[-5.94,-27.2,9],[-6.16,-22.0,7],[-6.0,-20.6,8],[-5.91,-16.4,10],[-6.17,-13.0,9]]){
-     for(let i=0;i<count;i++){
-       const dx=(plantNoise(cx+i,cz)-.5)*.63,dz=(plantNoise(cz+i,cx)-.5)*1.30;
-       const size=plantNoise(cx-i,cz+i);
-       herbPose.position.set(cx+dx,.022,cz+dz);
-       herbPose.scale.set(.25+size*.23,.17+size*.21,.25+size*.23);
-       herbPose.rotation.y=plantNoise(cx+i,cz+i)*Math.PI*2;
-       herbPose.updateMatrix();
-       lowHerbs.setMatrixAt(herbIndex,herbPose.matrix);
-       lowHerbs.setColorAt(herbIndex++,herbColors[i%herbColors.length]);
+   mud.map.wrapS=mud.map.wrapT=THREE.ClampToEdgeWrapping;
+   const spread=o=>{
+     const {position,uv}=o.geometry.attributes;
+     const v=new THREE.Vector3();
+     o.updateMatrixWorld(true);
+     for(let i=0;i<position.count;i++){
+       v.fromBufferAttribute(position,i).applyMatrix4(o.matrixWorld);
+       uv.setXY(i,(v.x+21.5)/21,1-(v.z+44.7)/38);
      }
-   }
-   lowHerbs.castShadow=lowHerbs.receiveShadow=true;
-   lowHerbs.computeBoundingBox();
-   lowHerbs.computeBoundingSphere();
-   group.add(lowHerbs);
-   const belt=new THREE.Group();belt.name='West bank tall roadside green belt';group.add(belt);
-   const detail=new Map(),localTransform=new THREE.Object3D();
-   const tint=()=>new THREE.Color(leafPalette[Math.floor(r()*leafPalette.length)]).multiplyScalar(.98+r()*.25);
-   const place=(name,geometry,material,pos,scale,q,color)=>{
-     localTransform.position.set(...pos);localTransform.scale.set(...scale);localTransform.quaternion.copy(q||new THREE.Quaternion());localTransform.updateMatrix();
-     if(!detail.has(name))detail.set(name,{geometry,material,items:[]});detail.get(name).items.push({matrix:localTransform.matrix.clone(),color});
+     o.material=mud;
    };
+   for(const o of group.children){
+     if(o.name==='West bank weedy ground beyond the path'||o.name==='West bank weedy verge beside the wall'||
+        o.name==='Opposite bank weedy ground before the hall'||
+        (o.name.startsWith('tank perimeter path ')&&o.position.x< -6&&o.position.x> -19))spread(o);
+   }
+   const road=new THREE.Mesh(g,mud);road.name='West bank vehicle-width brown mud road';road.receiveShadow=true;group.add(road);
+   spread(road);
+   // The old x-slope ended at a vertical cut, slicing the returning walk
+   // through the bank. The final triangle falls away towards the lane.
+   const right=bankEnd,left=right-bankWidth,corner=farZ(bankEdge),run=bankReturn,end=corner+run;
+   const face=[];
+   const A=[left,0,corner],B=[right,FAR_TOP,corner],C=[right,0,end],D=[right,0,corner];
+   face.push(...A,...C,...B,...B,...C,...D);
+   function obliqueRamp(minX,maxX,z0,z1,baseX,shiftX){
+     K.ramps.push({x:(minX+maxX)/2,z:(z0+z1)/2,w:maxX-minX,d:z1-z0,
+       axis:'oblique',lowY:0,highY:FAR_TOP,baseX,shiftX,run:bankWidth});
+   }
+   obliqueRamp(left,right,corner,end,left,bankWidth);
+   const near=farZ(bend),far=farZ(yard);
+   const E=[left,0,near],F=[right,FAR_TOP,near],G=[left+shift,0,far],H=[right+shift,FAR_TOP,far];
+   face.push(...A,...B,...E,...E,...B,...F,...E,...F,...G,...G,...F,...H,
+     ...F,...[right+shift,FAR_TOP,near],...H);
+   K.ramp((left+right)/2,(near+corner)/2,bankWidth,corner-near,'x',0,FAR_TOP);
+   obliqueRamp(left,right+shift,far,near,left+shift,-shift);
+   // Join both edges of the near path to the track and shoulder. The
+   // taper runs into the existing soil just before the asphalt begins.
+   for(const [z0,z1,y0,y1,x0,x1] of [
+     [-11.25,-11.20,.025,.026,-19,-5.06],
+     [-38.13,-37.87,.018,.052,-16.59,-9.89],
+     [-35.80,-35.58,.052,.019,-16.59,-9.66],
+     [-9,-7.03,.052,-.016,-18.98,-5.06],
+   ]){
+     const a=[x0,y0,z0],b=[x0,y1,z1],c=[x1,y1,z1],d=[x1,y0,z0];
+     face.push(...a,...b,...c,...a,...c,...d);
+   }
+   const dirt=new THREE.BufferGeometry();
+   dirt.setAttribute('position',new THREE.Float32BufferAttribute(face,3));
+   dirt.setAttribute('uv',new THREE.Float32BufferAttribute(new Float32Array(face.length/3*2),2));
+   dirt.computeVertexNormals();
+   const join=new THREE.Mesh(dirt,mud);join.name='West bank graded shoulders';
+   join.receiveShadow=true;group.add(join);spread(join);
+   let n=152649;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
+   // Fine gravel accumulates along the wheel ruts. The same ground height
+   // is used by the road, the chips, and the stem bases on the slopes.
+   const spin=angle=>new THREE.Quaternion().setFromAxisAngle(up,angle);
+   const chips=['#816050','#9b8174','#987c69','#b59c83','#766959','#a6a098','#736964'].map(c=>new THREE.Color(c));
+   for(let i=0;i<(mobile?260:660);i++){
+     const z=-11.39-r()*23.82,edge=r()<.62?-1:1;
+     const center=-8.6-.17*Math.cos(z*.60);
+     const x=center+edge*(.64+r()*.59)+.11*Math.cos(z*3.7);
+     const size=.007+.026*r()**2;
+     rooted('West bank scattered gravel',gravel,sprayMaterial,[x,Math.max(.024,grade(x,z)-.004),z],
+       [size,.43*size,size*(.65+.64*r())],spin(i*2.40),chips[i%chips.length]);
+   }
+   // Prickly low growth fills the gaps between flowers while leaving the
+   // stair heads, the vehicle path and the opening into the lane clear.
+   const herbTints=['#626d40','#576737','#777948','#5d723b','#787844','#748446'].map(c=>new THREE.Color(c));
+   const tuftTints=['#8a9362','#95a875','#7b9559','#819147','#8d9868'].map(c=>new THREE.Color(c));
+   function thicket(x,z,y,width,height,k){
+     const tint=tuftTints[k%tuftTints.length];
+     rooted('Wild bank low leafy clumps',brush,canopyMaterial,[x,y+.24*height,z],
+       [width,.69*height,width*.87],spin(k*2.4),tint);
+   }
+   for(let i=0;i<(mobile?190:413);i++){
+     const z=-10.37-r()*24.59;
+     const lakeside=i%4!==0;
+     if(lakeside&&(Math.abs(z+18.42)<.98||Math.abs(z+24.6)<.89))continue;
+     const x=lakeside?(-5.49-r()*.98):(-10.56-r()*1.32);
+     const size=.17+.37*r(),y=Math.max(.012,grade(x,z)-.029);
+     rooted('West bank low herbs on the lake-side verge',roadWeed,sprayMaterial,[x,y,z],
+       [size,.19+r()*.37,size],spin(r()*Math.PI*2),herbTints[i%herbTints.length]);
+     if(i%6===1&&x> -6.29)thicket(x,z,y,.30+size*.57,.42+size*.79,i);
+     if(i%8===0)thicket(x,z,y,.36+size*.48,.58+size,i);
+   }
+   for(let i=0;i<(mobile?48:105);i++){
+     const x=-.56+r()*49.5,z=-37.74-r()*.63;
+     if(Math.abs(x-13.2)<1.8||Math.abs(x-34.05)<1.73)continue;
+     thicket(x,z,FAR_TOP,.37+r()*.44,.43+.60*r(),i);
+   }
+
+   const belt=new THREE.Group();belt.name='West bank tall roadside green belt';group.add(belt);
+   const detail=new Map(),place=addInstance.bind(null,detail);
+   const tint=()=>new THREE.Color(leafPalette[Math.floor(r()*leafPalette.length)]).lerp(shrubSun,.34).multiplyScalar(1.06+.47*r());
+   // Keep the whole crown (including its folded outer leaves) clear of
+   // the vehicle envelope, and connect the branch at its final centre.
+   function crown(name,shape,x,y,z,sx,sy,sz,q){
+     const m=new THREE.Matrix4().compose(new THREE.Vector3(x,y,z),q,new THREE.Vector3(sx,sy,sz));
+     const b=shape.boundingBox.clone().applyMatrix4(m);
+     x-=Math.max(0,b.max.x+10.77);
+     z+=Math.max(0,-35.74-b.min.z)-Math.max(0,b.max.z+11.12);
+     y-=Math.max(0,b.max.y-7.87);
+     place(name,shape,canopyMaterial,[x,y,z],[sx,sy,sz],q,tint());
+     return [x,y,z];
+   }
    const buttress=new THREE.CylinderGeometry(.24,.53,1,7);
-    const limb=(a,b,radius)=>{const av=new THREE.Vector3(...a),bv=new THREE.Vector3(...b),delta=bv.clone().sub(av);place('West bank roadside tree limbs',cylinder,broadleafBark,av.clone().add(bv).multiplyScalar(.5).toArray(),[radius*2,delta.length(),radius*2],new THREE.Quaternion().setFromUnitVectors(up,delta.normalize()));};
+   function limb(a,b,radius){
+     segment('West bank roadside tree limbs',broadleafBark,a,b,radius,radius,branchWood,place);
+   }
    for(let i=0;i<7;i++){
-     const x=-13.15-r()*.55,z=-14.15-i*3.13,h=5.05+r()*1.05;
-     const fork=[x+.11,h*.64,z+.065],radius=.11+r()*.035;
+     const x=-12.64-r()*1.46,z=-14.07-i*3.06+.55*Math.cos(i*1.72),h=4.82+r()*1.43;
+     const fork=[x+.22*r(),h*(.46+.18*r()),z+.17*r()],radius=.096+r()*.052;
      limb([x,0,z],fork,radius);
-      const limbs=[[x-.29,h*.81,z+.18],[x+.38,h*.75,z-.24]];
-      limb(fork,limbs[0],radius*.56);
-      limb([x+.10,h*.58,z+.055],limbs[1],radius*.48);
-      for(let j=0;j<3;j++){
-        const a=j*2.4+i*.92,base=new THREE.Vector3(x+Math.cos(a)*.38,-.022,z+Math.sin(a)*.38);
-        const tip=new THREE.Vector3(x,.43,z),delta=tip.clone().sub(base);
-        place('West bank tree basal root flares',buttress,broadleafBark,base.add(tip).multiplyScalar(.5).toArray(),
-          [.19,delta.length(),.19],new THREE.Quaternion().setFromUnitVectors(up,delta.normalize()));
-      }
-     for(let j=0;j<7;j++){
-       const a=j*2.4+r()*.4,spread=.73+r()*.37;
-       const cx=x+Math.cos(a)*spread,cy=h-.90+r()*1.40,cz=z+Math.sin(a)*spread;
-       const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(r()*.5,a,r()*.4));
-       const sx=.58+r()*.34,sy=.53+r()*.38,sz=.63+r()*.36;
-       place('West bank irregular tall foliage',farCrown,materials.foliage,[cx,cy,cz],[sx,sy,sz],q,tint());
-       limb(limbs[j%2],[cx,cy-.16,cz],.021+r()*.015);
-       for(let k=0;k<7;k++){
-         const angle=a+k*2.4,rad=.75+r()*.27;
-         const turn=new THREE.Quaternion().setFromEuler(new THREE.Euler(r()-.5,angle,r()-.5));
-         place('West bank roadside leafy sprays',spray,sprayMaterial,
-           [Math.min(-10.95,cx+Math.cos(angle)*sx*rad),cy+(r()-.45)*sy*1.6,cz+Math.sin(angle)*sz*rad],
-           [.58+r()*.39,.63+r()*.41,.58+r()*.38],turn,tint());
-       }
+     const limbs=[[x-.43,h*.79,z+.37],[x+.54,h*.77,z-.36]];
+     for(const tip of limbs)limb(fork,tip,radius*.64);
+     for(let j=0;j<3;j++){
+       const a=j*2.4+i*.92;
+       segment('West bank tree basal root flares',broadleafBark,
+         [x+Math.cos(a)*.38,-.043,z+Math.sin(a)*.38],[x,.43,z],.095,.095,buttress,place);
+     }
+     for(let j=0;j<11;j++){
+       const a=j*2.4+r()*.64,radius=.59+r()*.82,hanging=j>=7;
+       const cx=x+Math.cos(a)*radius,cy=h+(hanging?-2.1:-.66)+r()*1.17,cz=z+Math.sin(a)*radius;
+       const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(r()*.46,a,r()*.46));
+       const tip=crown('West bank irregular tall foliage',brush,cx,cy,cz,.9+r()*.5,.86+r()*.55,.93+r()*.54,q);
+       limb(hanging?fork:limbs[j%2],tip,.024+r()*.021);
      }
    }
-   // A continuous, varied understory closes the gap under those small trees; all of it
-   // remains west of the widest road edge, leaving the existing lake-side verge clear.
-   farCrown.computeBoundingBox();
-   for(let i=0;i<(mobile?22:44);i++){
-     const x=-12.1-r()*1.6,z=-12.45-r()*21.9,sx=.72+r()*.26,sy=.62+r()*.62,sz=.72+r()*.39;
-     const q=new THREE.Quaternion().setFromAxisAngle(up,r()*6.28);
-     const y=-farCrown.boundingBox.min.y*sy+.03;
-     place('West bank varied tall understory',farCrown,materials.foliage,[x,y,z],[sx,sy,sz],q,tint());
-     for(let k=0;k<(mobile?2:5);k++)place('West bank roadside leafy sprays',spray,sprayMaterial,[x+(r()-.5),y+(r()-.5)*1.2,z+(r()-.5)],[.6,.9,.6],new THREE.Quaternion().setFromEuler(new THREE.Euler(r()-.5,r()*6.28,r()-.5)),tint());
+   for(let i=0;i<(mobile?49:79);i++){
+     const x=-11.72-r()*2.85,z=-12.03-r()*22.97;
+     const sy=.61+r()**1.4*1.15+.63*(.5+.5*Math.cos(z*1.14));
+     const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(r()-.5,r()*6.28,r()-.5));
+     crown('West bank varied tall understory',brush,x,.47*sy,z,.71+r()*.66,sy,.69+r()*.82,q);
    }
-   for(const [name,b] of detail){const m=new THREE.InstancedMesh(b.geometry,b.material,b.items.length);m.name=name;
-     b.items.forEach((e,i)=>{m.setMatrixAt(i,e.matrix);if(e.color)m.setColorAt(i,e.color);});m.castShadow=m.receiveShadow=true;m.computeBoundingBox();m.computeBoundingSphere();belt.add(m);}
+   addBatches(detail,belt);
   }
+  addBatches(rootedPlants);
+  finishPalms();
   return group;
 }
