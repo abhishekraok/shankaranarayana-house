@@ -3,6 +3,14 @@
 Claude's reconstruction handoff, updated after the local Codex fidelity pass below.
 Read AGENTS.md for the current commit, push, deployment and media rules.
 
+## 2026-12-11 · Web walkthrough through `6b8cff2`
+
+The web pass corrected roof and stair joins, grounded the lakeside buildings and vegetation, and restored the sightlines from both galleries. The parked car reflects the modeled lane from a single capture at startup. The opposite hall’s 0.94 m upper setback fits the saved balcony cameras. That depth, the hidden rear footprints and the car interior are estimates.
+
+- At 14.44.14 the sacks and mat blocked 30 of 35 rays. Restacking them cleared the view without moving the camera. At `623ce80`, `node tools/scan-blocked-poses.mjs` flagged none of the 172 aligned views.
+- At `e9a082d`, the nearest object straight ahead was 1.31 m away across 1,282 samples of the walking tour. At `6b8cff2`, headless Edge checks passed for all 58 destinations and 59 route segments. Phone checks used emulation.
+- Fine grass on the front awning still sparkled in the approach views. The `photoreal` branch remained at `c678eb4` without these web changes. No native build or deployment ran.
+
 ## 2026-11-27 · House interior from Narasimha uncle’s family VCD
 
 The private source is `Narsimha family VCD/Family video Narsimha- shankarnarayana.mpg`.
