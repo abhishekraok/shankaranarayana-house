@@ -46,12 +46,15 @@ export function createPhotoTour(photos, supportY = null, houseShiftX = 0, temple
     at([27.3,1.72,14],[34,2,13],'The shaded side hall'), // half a metre further from the round column it turns past
     at([33,1.72,13],[35,2,9],'Back to the front courtyard'),
     at([33,1.72,14.2],[39,2,14.2],'Past the lamp pillar'),
+    at([37.7,1.72,14.2],[42,1.9,14.65],'To the inner doorway'),
     at([39,1.72,14.2],[39,2,20],'Entering the inner sanctum'),
-    at([39,2.17,20.2],[35.2,2.3,24],'The inner stone aisles'),
+    at([39,2.17,20.2],[34.5,2.25,20.2],'The inner stone aisles'),
+    at([36.4,2.17,20.2],[33.2,2.24,20.7],'Across the inner hall'),
     at([35.2,2.17,20.2],[35.2,2.3,27.8],'Around the inner sanctum'),
-    {...at([35.2,2.17,22.4],[39,2.3,24.2],'Beside the sanctum'),hold:.75},
+    {...at([35.2,2.17,22.4],[34.35,2.34,27.2],'Beside the sanctum'),hold:.75},
     at([35.2,2.17,25.2],[35.5,2.1,30],'Along the west aisle'), // look up the aisle to the rear ledge (15.08.42), not into the grille beside the path
     at([35.2,2.17,27.8],[42.8,2.4,29.4],'Behind the sanctum'), // towards the rear ledge's columns, not along the sanctum's dark back wall
+    at([41.7,2.17,27.8],[45,2.28,27.9],'Along the rear ledge'),
     at([42.8,2.17,27.8],[42.8,2.3,21],'Returning along the inner aisle'),
     {...at([42.8,2.17,21],[39,2.25,16.3],'The inner entrance'),hold:.75},
     at([42.8,2.17,20.2],[39,2,20.2],'Returning to the courtyard'),
@@ -61,10 +64,10 @@ export function createPhotoTour(photos, supportY = null, houseShiftX = 0, temple
     at([40.3,1.72,10.3],[39,2,6],'Back towards the entrance'), // clear of the little lamp canopy and its legs
     at([39,1.72,8.5],[39,2,3],'Returning inside'),
     at([39,1.82,3],[44.6,2,1.2],'Towards the upper gallery'),
-    at([44.6,2.01,.8],[46.18,3,.6],'Towards the upper gallery'),
+    at([44.6,2.01,.8],[46.18,2.59,2.3],'Towards the upper gallery'),
     at([46.18,2.01,.45],[46.18,3.6,3],'The gallery stair'),
     at([46.18,2.04,1.1],[46.18,5.6,5.72],'Ascending to the gallery'),
-    at([46.18,5.56,5.95],[44.4,5.7,5.4],'The temple upper gallery'),
+    at([46.18,5.56,5.95],[45.46,5.68,8.45],'The temple upper gallery'),
     at([44.4,5.7,7.9],[46,2.6,16.5],'The inner temple building'),
     photo('templeleft'),photo('templecenter'),photo('templeright'),
     at([39,5.7,7.9],[44.4,5.7,6.5],'Returning along the gallery'),
@@ -90,10 +93,18 @@ export function createPhotoTour(photos, supportY = null, houseShiftX = 0, temple
     at([3.2,3.052,-37.4],[0,3,1],'Down the bank'),
     at([-7,2.522,-37.4],[8,2,-23],'Around the western bank'),
     photo('shoplake'),
-    at([-7,1.671,-8],[0,3,1],'Back towards the house'),
-    at([-7,1.671,-7.8],[0,3,1],'Returning to the house'),
+    at([-7.4,1.62,-16.7],[-2.1,3.15,1],'Back towards the house'),
   ];
   const qFor=point=>{const c=new THREE.PerspectiveCamera();c.position.set(...point.p);c.lookAt(new THREE.Vector3(...point.look));return c.quaternion.clone();};
+  // Keep the horizon level when a turn also climbs or descends. Interpolate
+  // the shortest yaw and the pitch independently, using the walk camera's axes.
+  function levelTurn(span,t){
+    const a=new THREE.Euler().setFromQuaternion(span.qa,'YXZ');
+    const b=new THREE.Euler().setFromQuaternion(span.qb,'YXZ');
+    const yaw=Math.atan2(Math.sin(b.y-a.y),Math.cos(b.y-a.y));
+    a.set(THREE.MathUtils.lerp(a.x,b.x,t),a.y+yaw*t,0,'YXZ');
+    return new THREE.Quaternion().setFromEuler(a);
+  }
   // The opposite-bank photographs form a short, stationary panoramic turn.
   const route=points;
   const positions=route.map(p=>new THREE.Vector3(...p.p));
@@ -141,7 +152,7 @@ export function createPhotoTour(photos, supportY = null, houseShiftX = 0, temple
       position.y+=g*(Math.max(sum/weight,position.y-.5)-position.y);
     }
     const smooth=f2*(3-2*f);
-    return {position,floorEye,quaternion:s.qa.clone().slerp(s.qb,smooth),fov:58,label:f<.45?s.a.label:s.b.label,photo:s.a.photo||null};
+    return {position,floorEye,quaternion:levelTurn(s,smooth),fov:58,label:f<.45?s.a.label:s.b.label,photo:s.a.photo||null};
   }
   // User's request: the tour opens once with a flight. From the raised far-bank view of
   // 15.26.12 it turns to the house, floats across the lake and lands on the lane before the
@@ -169,7 +180,7 @@ export function createPhotoTour(photos, supportY = null, houseShiftX = 0, temple
     const f=THREE.MathUtils.clamp((t-s.start-s.hold)/s.travel,0,1),smooth=f*f*(3-2*f);
     const position=introCurve.getPoint(introU[i]+(introU[i+1]-introU[i])*smooth);
     if(supportY)position.y=Math.max(position.y,supportY(position.x,position.z,position.y-1.62)+1.62);
-    return {position,quaternion:s.qa.clone().slerp(s.qb,smooth),fov:58,label:f<.45?s.a.label:s.b.label,photo:null};
+    return {position,quaternion:levelTurn(s,smooth),fov:58,label:f<.45?s.a.label:s.b.label,photo:null};
   }
   return {duration,points,spans,sample,intro:{duration:introDuration,sample:sampleIntro,points:introRoute}};
 }

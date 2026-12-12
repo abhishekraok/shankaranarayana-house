@@ -36,6 +36,35 @@ function canvasTexture(kind, color){
   const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t;
 }
 
+// A tileable, deterministic colour field for surfaces seen at walking distance.
+// All scales of wear are baked into the same mipmapped albedo at build time.
+// The integer periods wrap at both edges, independent of texture resolution.
+function weatheredMap(seed,paint,width=512,height=512){
+  const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/2147483648)-1;
+  const grid=new Float32Array(256*256);
+  for(let i=0;i<grid.length;i++)grid[i]=random();
+  const c=document.createElement('canvas');c.width=width;c.height=height;
+  const ctx=c.getContext('2d'),im=ctx.getImageData(0,0,width,height);
+  let u,v;
+  function noise(nx,ny=nx){
+    const x=u*nx,y=v*ny,i=x|0,j=y|0;
+    const a=i+1===nx?0:i+1,b=j+1===ny?0:j+1;
+    const dx=x-i,dy=y-j,s=dx*dx*(3-2*dx),t=dy*dy*(3-2*dy);
+    return (grid[j*256+i]*(1-s)+grid[j*256+a]*s)*(1-t)
+         + (grid[b*256+i]*(1-s)+grid[b*256+a]*s)*t;
+  }
+  for(let y=0,i=0;y<height;y++)for(let x=0;x<width;x++,i+=4){
+    u=(x+.5)/width;v=(y+.5)/height;
+    const rgb=paint(u,v,noise,random());
+    im.data[i]=rgb[0];im.data[i+1]=rgb[1];im.data[i+2]=rgb[2];im.data[i+3]=255;
+  }
+  ctx.putImageData(im,0,0);
+  const map=new THREE.CanvasTexture(c);
+  map.colorSpace=THREE.SRGBColorSpace;map.wrapS=map.wrapT=THREE.RepeatWrapping;
+  map.anisotropy=4;
+  return map;
+}
+
 export function createKit(){
   const defs={plaster:['plaster','#d6d6cd'],aqua:['plaster','#9fd6d4'],red:['red','#833d30'],wood:['wood','#43372a'],blue:['wood','#277b91'],tile:['tile','#61513e'],stone:['stone','#5c6256'],paleStone:['stone','#b8b8a1'],cream:['plaster','#ded7bb'],pink:['plaster','#ba9690'],earth:['plain','#7a4c3a'],grass:['plain','#677344']};
   const M={};for(const [n,[kind,color]]of Object.entries(defs)){
@@ -45,7 +74,7 @@ export function createKit(){
   Object.assign(M,{gold:new THREE.MeshStandardMaterial({color:0xb99548,metalness:.66,roughness:.38}),leaf:new THREE.MeshStandardMaterial({color:0x4f6b31,roughness:.86,side:THREE.DoubleSide}),metal:new THREE.MeshStandardMaterial({color:0x616258,metalness:.65,roughness:.6}),black:new THREE.MeshStandardMaterial({color:0x242b25,roughness:.84}),glass:new THREE.MeshStandardMaterial({color:0xa0b6aa,roughness:.15,transparent:true,opacity:.4}),water:new THREE.MeshStandardMaterial({color:0x377651,roughness:.2,metalness:.28})});
   // The razed house sat about 3.8 m further from the temple than first modelled (15.22.40:
   // its long temple-side wing and the side road). House geometry is authored at x=0.
-  const K={M,colliders:[],surfaces:[],ramps:[],roofs:[],labels:[],houseShiftX:-3.8,
+  const K={M,weatheredMap,colliders:[],surfaces:[],ramps:[],roofs:[],labels:[],houseShiftX:-3.8,
     // 15.15.26 (user's note): the house front stands ahead of the temple's porch pillars, so the
     // temple complex, authored on the house's front line, is placed this far back from the lane.
     templeShiftZ:4.5};

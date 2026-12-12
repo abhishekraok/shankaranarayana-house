@@ -64,6 +64,20 @@ for(const span of tour.spans){
     else if(Math.abs(eye-1.62-supportY(p.x,p.z,eye-1.62))>=.015||Math.abs(p.y-eye)>.9)problems.push({t,position:p.toArray(),hit:'Unsupported: '+supportY(p.x,p.z,eye-1.62)});}}
 if(problems.length)console.error(JSON.stringify(problems.filter((p,i,a)=>i===0||JSON.stringify(p.hit)!==JSON.stringify(a[i-1].hit)).slice(0,12)));
 assert.equal(problems.length,0,'Tour must not pass through walls or posts at the shipped placement');
+// The path can be clear even when the camera banks or looks straight into
+// the pier inside a bend. Check the sightline between stops as well.
+const bends=new Set(['Past the lamp pillar','The inner stone aisles','Behind the sanctum','Ascending to the gallery']);
+const gaze=new THREE.Raycaster(),heading=new THREE.Vector3();
+gaze.far=1.35;
+for(const span of tour.spans)for(let i=1;i<10;i++){
+  const view=tour.sample(span.start+span.hold+span.travel*i/10);
+  heading.set(1,0,0).applyQuaternion(view.quaternion);
+  assert.ok(Math.abs(heading.y)<1e-5,`Keep the horizon level at ${span.a.label}`);
+  if(!bends.has(span.a.label))continue;
+  gaze.set(view.position,heading.set(0,0,-1).applyQuaternion(view.quaternion));
+  const hit=gaze.intersectObject(temple,true)[0];
+  assert.ok(!hit,`${span.a.label} turns into ${hit?.object.name} at ${hit?.distance} m`);
+}
 // Photo viewpoints inside the temple stand on walkable floor there.
 for(const key of ['templedoor','templeleft','templecenter','templeright','templeoldwall','templeoutershrines','templeouterrear','templeouterreturn','templepicturesleft','templevishnu','templehanuman']){
   const v=photos[key];assert.ok(!collision(v.p[0],v.p[2],v.p[1]),key+' viewpoint is clear');assert.ok(Math.abs(supportY(v.p[0],v.p[2],v.p[1])-v.p[1])<.06,key+' viewpoint is supported, got '+supportY(v.p[0],v.p[2],v.p[1]));}

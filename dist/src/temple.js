@@ -418,9 +418,10 @@ export function buildTemple(K) {
   // Open its courtyard side and leave a real stairwell in the upper floor.
   floor('Upper gallery main floor',37.805,2.08,15.26,8.0,4.08,oxideFloor); // its east edge now meets the stair's ramp: a 1.5 cm gap there let a walker or the tour drop through
   floor('Upper gallery stair-side strip',47.39,2.08,.87,8.0,4.08,oxideFloor);
-  floor('Upper gallery front bridge',46.18,-.42,1.56,3.0,4.08,oxideFloor);
-  floor('Upper gallery stair landing',46.18,6.02,1.56,.36,4.08,oxideFloor);
   // 15.15.51: from the entrance hall the gallery slab reads as a whitewashed ceiling.
+  const galleryDeckFinish=[white,white,oxideFloor,white,white,white]; // +Y tile; plaster edges and underside.
+  floor('Upper gallery front bridge',46.18,-.42,1.56,3.0,4.08,galleryDeckFinish);
+  floor('Upper gallery stair landing',46.18,6.02,1.56,.36,4.08,galleryDeckFinish);
   box('Entrance hall whitewashed ceiling under gallery',37.79,3.892,2.08,15.23,.012,8.0,white);
   box('Entrance hall whitewashed ceiling under gallery',47.39,3.892,2.08,.87,.012,8.0,white);
   // The stair's solid flank and risers are whitewashed masonry like the hall around them (15.13.51: an
@@ -1057,8 +1058,10 @@ export function buildTemple(K) {
   // 15.13.03 / 15.12.56: the centre three parapet bays project toward the court.
   // Keep the support-derived slab height; the visible front edge steps forward .66 m.
   const innerParapetPitch=18.9/13,innerCanopyLeft=29.55+5*innerParapetPitch,innerCanopyRight=29.55+8*innerParapetPitch;
-  for(const [a,b] of [[29.425,innerCanopyLeft-.20],[innerCanopyRight+.20,48.575]])box('Inner veranda flat cornice',(a+b)/2,3.76,15.88,b-a,.22,1.85,weathered);
-  const innerCanopyFront=14.295,innerCanopyBack=16.805;
+  // End the veranda stone inside the facade wall; it used to project into the white hall.
+  const innerCanopyFront=14.295,innerCanopyBack=16.66,wingFront=14.955;
+  for(const [a,b] of [[29.425,innerCanopyLeft-.20],[innerCanopyRight+.20,48.575]])
+    box('Inner veranda flat cornice',(a+b)/2,3.76,(wingFront+innerCanopyBack)/2,b-a,.22,innerCanopyBack-wingFront,weathered);
   const innerCanopy=box('Inner central entrance projecting canopy',39,3.76,(innerCanopyFront+innerCanopyBack)/2,innerCanopyRight-innerCanopyLeft+.40,.22,innerCanopyBack-innerCanopyFront,weathered);K.roofs.push(innerCanopy);
   // The slab's dark stone underside rendered as a black void over the veranda. Like the circuit
   // verandas (15.05.42) it gets a whitewashed ceiling, from the red fascia back to the wall.
@@ -1219,18 +1222,57 @@ export function buildTemple(K) {
     const course=K.box(oldRoof,'Old inner shrine overlapping gray roof course',xx,yy,24.85,.89,.12,10.9-j*.32,weathered);course.rotation.z=-side*.51;
   }
   for(const side of [-1,1])for(let z=19.6;z<30.3;z+=.48)K.beam(oldRoof,'Old inner shrine dark exposed rafters',[SX+side*(7.2+SE),3.1,z],[SX+side*(8.43+SE),2.96,z],.08,K.M.wood,.12);
-  // Compact weathered tower rises behind the sheet shelter, rather than replacing it.
-  // 15.26.55 / 15.27.07: the dark spire rises to about 11.5 m, above the road wing's parapet.
+  const carvedGrain=canvasMap(256,(c,s)=>{
+    let state=8173;
+    const grain=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
+    c.fillStyle='#dedbd0';c.fillRect(0,0,s,s);
+    for(let i=0;i<850;i++){
+      const x=grain()*s,y=grain()*s,r=.4+5*grain();
+      c.fillStyle=i%4===0?'rgba(246,244,216,.44)':'rgba(66,69,57,.10)';
+      c.beginPath();c.ellipse(x,y,r,r*(.45+grain()),grain()*Math.PI,0,Math.PI*2);c.fill();
+    }
+    for(let i=0;i<28;i++){
+      const x=grain()*s,y=grain()*s,r=5+grain()*18;
+      const fading=c.createRadialGradient(x,y,1,x,y,r);
+      fading.addColorStop(0,i%2?'rgba(74,82,59,.32)':'rgba(250,246,235,.52)');
+      fading.addColorStop(1,'rgba(174,171,154,0)');c.fillStyle=fading;c.fillRect(x-r,y-r,2*r,2*r);
+    }
+  });
+  const towerStone=mat('#787570',.96,{map:carvedGrain,bumpMap:carvedGrain,bumpScale:.009,flatShading:true});
+  towerStone.userData.worldAnchored=true;
+  function squareStoneCourse(n,x,y,z,profile,material){
+    const rings=profile.map(([width,height])=>new THREE.Vector2(width*Math.SQRT1_2,height));
+    const geo=new THREE.LatheGeometry(rings,4);geo.rotateY(Math.PI/4);
+    return mesh(n,geo,material,x,y,z);
+  }
+  const archOutline=(path,width,bottom,spring,rise)=>{
+    path.moveTo(-width/2,bottom);path.lineTo(width/2,bottom);path.lineTo(width/2,spring);
+    path.quadraticCurveTo(0,spring+2*rise,-width/2,spring);path.closePath();return path;
+  };
+  const archFrame=archOutline(new THREE.Shape(),1,0,.57,.36);
+  const archOpeningInStone=archOutline(new THREE.Path(),.76,.11,.53,.26);
+  archFrame.holes.push(archOpeningInStone);
+  const archFrameStone=new THREE.ExtrudeGeometry(archFrame,{depth:.068,bevelEnabled:false,curveSegments:12});
+  const archRecessStone=new THREE.ShapeGeometry(archOutline(new THREE.Shape(),.79,.095,.54,.28),12);
+  const archShadow=mat('#65615a',.96,{map:carvedGrain});
+  function addStoneNiche(n,x,y,z,yaw,w,h,stone,depth=1){
+    const surround=mesh(n+' moulded arch',archFrameStone,stone,x,y,z);surround.rotation.y=yaw;surround.scale.set(w,h,depth);
+    const inset=.023*depth,back=mesh(n+' inset',archRecessStone,archShadow,x+inset*Math.sin(yaw),y,z+inset*Math.cos(yaw));
+    back.rotation.y=yaw;back.scale.set(w,h,1);back.castShadow=false;
+  }
+  // 15.13.03: mottled stone, moulded courses and shallow arched niches above the sheet shelter.
   for(let i=0;i<5;i++){
     const w=3.45-i*.49,y=4.82+i*1.0;
-    box('Inner tower dark tier',39,y,23.1,w,1.0,w,weathered);
-    box('Inner tower projecting course',39,y-.49,23.1,w+.19,.12,w+.19,oldStone);
-    for(const sx of [-1,1])for(const dx of [-.29,.29]){
-      const figure=mesh('Inner tower weathered relief',new THREE.SphereGeometry(1,7,5),weathered,39+dx*w,y,23.1+sx*(w/2+.025));figure.scale.set(.12,.23,.08);
-      box('Tower faded white streak',39+dx*w,y-.15,23.1+sx*(w/2+.065),.038,.23,.018,whiteTrim);
-    }
+    box('Inner tower dark tier',39,y,23.1,w,1.0,w,towerStone);
+    squareStoneCourse('Inner tower projecting course',39,y-.49,23.1,
+      [[0,-.06],[w+.06,-.06],[w+.19,-.015],[w+.19,.04],[w+.08,.09],[0,.09]],towerStone);
+    if(i===0)continue;
+    squareStoneCourse('Inner tower upper moulding',39,y+.33,23.1,
+      [[0,0],[w,0],[w+.09,.05],[w+.09,.09],[w,.13],[0,.13]],towerStone);
+    for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2])
+      addStoneNiche('Inner tower stone niche',39+(w/2-.012)*Math.sin(yaw),y-.29,23.1+(w/2-.012)*Math.cos(yaw),yaw,.30+w*.16,.54,towerStone);
   }
-  mesh('Inner tower dark rounded cap',new THREE.SphereGeometry(.62,14,9,0,Math.PI*2,0,Math.PI/2),weathered,39,9.05,23.1);
+  mesh('Inner tower dark rounded cap',new THREE.SphereGeometry(.62,20,12,0,Math.PI*2,0,Math.PI/2),towerStone,39,9.05,23.1);
   cyl('Inner tower finial stem',39,9.85,23.1,.09,.15,.45,brass);
   const finial=mesh('Inner tower gold bulb',new THREE.SphereGeometry(1,12,9),brass,39,10.13,23.1);finial.scale.set(.19,.25,.19);
   cyl('Inner tower finial tip',39,10.43,23.1,.012,.1,.31,brass);
@@ -1528,30 +1570,58 @@ export function buildTemple(K) {
   // of the left range. Their exact spacing is inferred from the walking sequence.
   const circuitStone=mat('#a69c8b');circuitStone.map=agedWhite.map;
   const shrineStepGrey=mat('#9b9a93',.95);shrineStepGrey.map=agedWhite.map; // 15.04.59: stained, mottled concrete, not a flat grey slab
-  const nagaYellow=mat('#d9b03c',.8),nagaBlue=mat('#4d7fb5',.9),nagaStone=mat('#5a5a52',.9), /* 15.04.59: the stones are dark grey (85,89,81), not tan */nagaStoneGeo=new THREE.SphereGeometry(1,12,10,0,Math.PI*2,0,Math.PI*.62);
+  const nagaYellow=mat('#d9a43c',.88),nagaBlue=agedWhite.clone(),nagaStone=K.M.plaster.clone();
+  nagaBlue.color.set('#5f849a');
+  nagaStone.color.set('#645d50');
+  const nagaStoneGeo=new THREE.SphereGeometry(1,12,10,0,Math.PI*2,0,Math.PI*.62);
+  // 15.04.59: a blue arched recess with ochre moulding is built into the pale wall
+  // behind the stones. The scalloped beam belongs to the separate front pier line.
+  const nicheWallX=52.62,nicheHalfWidth=.92,nicheSpring=2.56,nicheCrown=2.96;
+  const nichePaint=new THREE.Shape();
+  nichePaint.moveTo(-nicheHalfWidth,1.86);
+  nichePaint.lineTo(nicheHalfWidth,1.86);
+  nichePaint.lineTo(nicheHalfWidth,nicheSpring);
+  nichePaint.quadraticCurveTo(0,2*nicheCrown-nicheSpring,-nicheHalfWidth,nicheSpring);
+  nichePaint.closePath();
+  const nicheBand=new THREE.Shape();
+  nicheBand.moveTo(-nicheHalfWidth,nicheSpring);
+  nicheBand.quadraticCurveTo(0,2*nicheCrown-nicheSpring,nicheHalfWidth,nicheSpring);
+  nicheBand.lineTo(nicheHalfWidth+.12,nicheSpring+.10);
+  nicheBand.quadraticCurveTo(0,2*nicheCrown-nicheSpring+.16,-nicheHalfWidth-.12,nicheSpring+.10);
+  nicheBand.closePath();
+  const nichePaintGeometry=new THREE.ShapeGeometry(nichePaint,18);
+  const nicheBandGeometry=new THREE.ExtrudeGeometry(nicheBand,{depth:.045,bevelSize:.006,bevelThickness:.005,bevelSegments:1,curveSegments:18});
   const vaults=new THREE.Group();vaults.name='Three red-edged outer shrine vaults';g.add(vaults);K.roofs.push(vaults);
   for(let i=0;i<3;i++){
     const z=37.30+i*2.48;
     // 15.04.59: two grey concrete steps below the red niche sill, not one tan block.
     box('Outer shrine raised altar base',52.42,1.02,z,2.34,.84,2.32,shrineStepGrey,true);
     box('Outer shrine altar base lower step',51.06,.81,z,.38,.42,2.32,shrineStepGrey,true);
-    box('Outer shrine red altar front',51.61,1.49,z,.18,.62,2.30,red);
-    box('Outer shrine pale niche backing',53.66,2.10,z,.08,1.32,2.22,agedWhite);
-    // Modelled naga stones (rounded dark tablets) on a stone ledge above the red front, against a
-    // blue-painted recess, instead of a photograph pasted flat into the niche.
-    box('Outer shrine naga stone ledge',52.15,1.83,z,.72,.06,2.20,shrineStepGrey);
-    box('Outer shrine blue painted recess',53.60,2.16,z,.04,.86,2.12,nagaBlue);
-    for(let k=0;k<6;k++){const zz=z-.85+k*.34,h=.17+((k*7+i*3)%5)*.03;
-      const stone=mesh('Outer shrine carved naga stone',nagaStoneGeo,nagaStone,52.25+((k+i)%2)*.14,1.86+.37*h,zz);stone.scale.set(.06,h,.13+((k+i)%3)*.015);}
+    const altarFront=51.52,altarDepth=nicheWallX-altarFront,altarCenter=altarFront+altarDepth/2;
+    box('Outer shrine red altar front',altarCenter,1.62,z,altarDepth,.36,2.30,red);
+    box('Outer shrine naga stone ledge',altarCenter-.015,1.83,z,altarDepth+.05,.06,2.22,shrineStepGrey);
+    box('Outer shrine pale niche backing',nicheWallX+.07,2.625,z,.14,1.65,2.32,agedWhite);
+    const paint=mesh('Outer shrine blue painted recess',nichePaintGeometry,nagaBlue,nicheWallX-.005,0,z);
+    paint.rotation.y=-Math.PI/2;
+    const band=mesh('Outer shrine gold niche border',nicheBandGeometry,nagaYellow,nicheWallX+.005,0,z);
+    band.rotation.y=-Math.PI/2;
+    const jambHeight=nicheSpring-1.86;
+    for(const side of [-1,1])
+      box('Outer shrine pale niche jamb',nicheWallX+.005,1.86+jambHeight/2,z+side*(nicheHalfWidth+.08),.13,jambHeight,.16,agedWhite);
+    // Rounded dark tablets stand on the ledge in front of the painted recess.
+    for(let k=0;k<6;k++){
+      const zz=z-.85+k*.34+((k*2+i)%3-1)*.022,h=.15+((k*7+i*3)%5)*.037;
+      const stone=mesh('Outer shrine carved naga stone',nagaStoneGeo,nagaStone,52.25+((k+i)%2)*.14,1.86+.37*h,zz);
+      stone.rotation.y=((k*3+i)%5-2)*.08;
+      stone.scale.set(.05+((k+i)%3)*.01,h,.10+((k*3+i)%5)*.014);
+    }
     sideScallop('Outer shrine niche pale blue scallops',51.05,z,2.30,3.32,.62);
     if(i===0)blueColumn('Outer shrine niche blue pier',51.05,z-1.24,.6,2.85);
     blueColumn('Outer shrine niche blue pier',51.05,z+1.24,.6,2.85);
-    const arc=[];for(let j=0;j<=28;j++){const a=Math.PI*j/28;arc.push(new THREE.Vector3(51.045,2.56+.28*Math.sin(a),z+1.03*Math.cos(a)));}
-    mesh('Outer shrine gold niche border',new THREE.TubeGeometry(new THREE.CatmullRomCurve3(arc),28,.065,6,false),nagaYellow); // 15.04.59: painted yellow band
     // Vault axis runs through the veranda, with its arch facing the circuit.
     const vs=new THREE.Shape();vs.moveTo(-1.24,0);vs.absarc(0,0,1.24,Math.PI,0,true);vs.lineTo(1.11,0);vs.absarc(0,0,1.11,0,Math.PI,false);vs.closePath();
     const shell=mesh('Outer shrine white barrel vault',new THREE.ExtrudeGeometry(vs,{depth:2.84,bevelEnabled:false,curveSegments:24}),agedWhite,53.84,4.32,z,vaults);shell.rotation.y=-Math.PI/2;
-    const rim=mesh('Outer shrine red semicircular vault rim',new THREE.ExtrudeGeometry(vs,{depth:.17,bevelEnabled:false,curveSegments:24}),red,50.91,4.32,z,vaults);rim.rotation.y=-Math.PI/2;
+    const rim=mesh('Outer shrine red semicircular vault rim',new THREE.ExtrudeGeometry(vs,{depth:.17,bevelEnabled:false,curveSegments:24}),red,51,4.32,z,vaults);rim.rotation.y=-Math.PI/2;
     K.box(vaults,'Outer shrine upper white balcony wall',51.01,3.98,z,.18,.66,2.42,white);
     for(const zz of [z-1.24,z+1.24])K.box(vaults,'Outer shrine vault white spring pier',51.0,4.15,zz,.26,.74,.17,white);
   }
@@ -1718,13 +1788,6 @@ export function buildTemple(K) {
     // two coplanar cap faces cannot flicker, retaining the full walkable top rectangle.
     const front=last.position.z+.85/6,back=7.96;
     last.scale.z=(front-back)/(.85/3);last.position.z=(front+back)/2;
-  }
-  // 15.16.09: the same carved course wraps onto both sides of the low passage.
-  // These faces use the final court-front position, so the later extension pass leaves them fixed.
-  for(const [x,out] of [[37.85,1],[40.25,-1]]){
-    box('Courtyard portico passage frieze',x+out*.02,.40,7.545,.04,.60,2.65,porticoStone);
-    for(let i=0;i<7;i++)panel('Courtyard portico passage relief panel',x+out*.045,.40,6.37+i*.39,.30,.32,porticoRelief,true);
-    box('Courtyard portico passage marble lip',x+out*.025,.775,7.545,.05,.15,2.65,porticoMarble);
   }
   for(const [x,w] of [[36.33,1.95],[44.28,7.15]])box('Bell hall grey marble dado',x,1.075,6.24,w,.45,.04,porticoMarble);
   box('Bell hall west grey marble dado',35.36,1.075,7.285,.04,.45,2.53,porticoMarble);
@@ -1945,11 +2008,31 @@ export function buildTemple(K) {
   // Footprint and bay spacing are inferred within the photographed exterior.
   // 15.08.10 / 15.08.42 / sanctum photos: weathered grey granite, not tan.
   const sanctumStone=K.M.plaster.clone();sanctumStone.color.set('#8f928b');sanctumStone.roughness=.88;
-  function innerColumn(n,x,z,base,h,scale=1){
-    box(n+' shaft',x,base+h/2,z,.38*scale,h,.38*scale,sanctumStone,true);
-    for(const [yy,w,hh] of [[.10,.75,.20],[.38,.58,.30],[h*.48,.52,.48],[h-.25,.62,.18],[h-.08,.88,.16]])
-      box(n+' stone collar',x,base+yy,z,w*scale,hh,w*scale,sanctumStone);
+  const pierStone=mat('#99988d',.93,{map:carvedGrain,bumpMap:carvedGrain,bumpScale:.004,flatShading:true});
+  K.worldMap(pierStone,2.5);
+  const pierSection=new THREE.Shape();
+  pierSection.moveTo(-.36,-.5);
+  for(const [x,z] of [[.36,-.5],[.5,-.36],[.5,.36],[.36,.5],[-.36,.5],[-.5,.36],[-.5,-.36]])pierSection.lineTo(x,z);
+  pierSection.closePath();
+  const pierShaft=new THREE.ExtrudeGeometry(pierSection,{depth:1,bevelEnabled:false});pierShaft.rotateX(-Math.PI/2);
+  function innerColumn(n,x,z,base,h,scale=1,carved=false){
+    const w=.38*scale,shaft=mesh(n+' shaft',pierShaft,pierStone,x,base,z);shaft.scale.set(w,h,w);
+    K.blocker(x,z,w,w,base,base+h);
+    // The plain ledge piers have a squared shaft, stepped foot and a short belt.
+    squareStoneCourse(n+' moulded foot',x,base,z,
+      [[0,0],[.75*scale,0],[.75*scale,.085],[.56*scale,.14],[.52*scale,.23],[w,.27],[0,.27]],pierStone);
+    squareStoneCourse(n+' narrow stone belt',x,base+h*.48,z,
+      [[0,-.105],[w,-.105],[.49*scale,-.074],[.49*scale,.073],[w,.104],[0,.104]],pierStone);
+    squareStoneCourse(n+' stepped neck',x,base+h-.35,z,
+      [[0,0],[w,0],[.62*scale,.11],[.62*scale,.19],[0,.19]],pierStone);
+    box(n+' stone collar',x,base+h-.08,z,.88*scale,.16,.88*scale,pierStone);
     for(const side of [-1,1])box(n+' stepped corbel',x+side*.30*scale,base+h-.16,z,.40*scale,.20,.35*scale,sanctumStone);
+    // The front-hall piers in 15.08.10 carry arched relief panels above their marble feet.
+    if(!carved)return;
+    const panelWidth=.52*scale;
+    box(n+' relief panel block',x,base+.51,z,panelWidth,.56,panelWidth,pierStone);
+    for(const yaw of [0,Math.PI/2,Math.PI,-Math.PI/2])
+      addStoneNiche(n+' relief panel',x+(panelWidth/2-.005)*Math.sin(yaw),base+.245,z+(panelWidth/2-.005)*Math.cos(yaw),yaw,panelWidth*.83,.48,pierStone,.5);
   }
   // 15.08.04 / 15.08.42: uneven rectangular stone slabs, narrow dark
   // joints and localized damp wear. World UVs keep slab sizes consistent.
@@ -2003,9 +2086,11 @@ export function buildTemple(K) {
     box('Inner entrance raised platform',x,1.05,18.15,7.5,.96,2.5,innerPlatformStone,true); // 15.08.10: pinkish-brown carved stone faces
     floor('Inner entrance polished platform',x,18.15,7.58,2.58,1.55,dado); // coping overhangs the faces (no coplanar flicker)
   }
+  const pierMarble=porticoMarble.clone();
+  if(pierMarble.map){pierMarble.map=pierMarble.map.clone();pierMarble.map.center.set(.5,.5);pierMarble.map.rotation=Math.PI/2;}
   for(const x of [34.8,37.3,40.7,43.2]){
-    box('Inner hall marble column pedestal',x,1.83,18.8,.78,.56,.78,dado,true);
-    innerColumn('Inner hall carved stone column',x,18.8,2.11,1.58,.63);
+    box('Inner hall marble column pedestal',x,1.83,18.8,.78,.56,.78,pierMarble,true);
+    innerColumn('Inner hall carved stone column',x,18.8,2.11,1.58,.63,true);
   }
   // The two front platforms leave the central entrance passage lower and clear.
   // West (15.08.42): the piers stand at the edge of a ledge about 1.45 m deep, on red base slabs,
@@ -2766,6 +2851,18 @@ export function buildTemple(K) {
    for(const r of [...K.surfaces,...K.ramps]){if((r.x<35.0||r.x>38.0)&&(r.x<40.2||r.x>47.9))continue;const lo=r.z-r.d/2,hi=r.z+r.d/2;
      if(lo>=7.15&&hi<=8.7){r.z+=DZ;continue;}
      if(lo>6.1&&lo<6.3&&hi>7.7&&hi<7.9){r.d+=DZ;r.z+=DZ/2;}}}
+  // 15.16.09: run the carved course around the low passage once the portico has reached
+  // its final depth, so each relief stays embedded in its stone backing.
+  for(const [x,out] of [[37.85,1],[40.25,-1]]){
+    const back=6.22,front=8.87,center=(back+front)/2,length=front-back;
+    box('Courtyard portico passage frieze',x+out*.02,.40,center,.04,.60,length,porticoStone);
+    for(let i=0;i<7;i++)
+      panel('Courtyard portico passage relief panel',x+out*.045,.40,back+.17+i*(length-.34)/6,.30,.32,porticoRelief,true);
+    for(const y of [.17,.64])
+      box('Courtyard portico passage frieze moulding',x+out*.041,y,center,.05,.06,length,porticoStone);
+    const capFront=8.78;
+    box('Courtyard portico passage marble lip',x+out*.025,.775,(back+capFront)/2,.05,.15,capFront-back,porticoMarble);
+  }
   // User's notes (west of the inner sanctum front): the front building starts at the old
   // shrine's red wall line (x 31.7), not 2 m further west, and that red wall runs on north to
   // the facade so there is no opening through which the sanctum shows.

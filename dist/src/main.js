@@ -1,6 +1,7 @@
 import {installPhotoAlignment} from './photo-alignment.js';
 import {installModelNotes} from './model-notes.js';
 import {optimizeStaticScene} from './optimize.js';
+import {bakeContacts} from './contact.js';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
 import {Reflector} from '../vendor/Reflector.js';
@@ -13,7 +14,7 @@ import {createPhotoTour} from './tour.js';
 const $=id=>document.getElementById(id);
 const K=createKit(),scene=new THREE.Scene();
 // Overcast September monsoon light, as in every 2011 photograph.
-scene.background=new THREE.Color(0xc4ccc8);scene.fog=new THREE.FogExp2(0xc4ccc8,.0021);
+scene.background=new THREE.Color(0xc4ccc8);scene.fog=new THREE.FogExp2(0xcbd6dc,.0048);
 const phoneMode=matchMedia('(pointer: coarse)').matches;
 let renderScale=phoneMode?1:Math.min(devicePixelRatio,1.6);
 let renderer;
@@ -21,22 +22,63 @@ try{renderer=new THREE.WebGLRenderer({antialias:!phoneMode,alpha:false,powerPref
 renderer.setPixelRatio(renderScale);renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.3;renderer.setClearColor(0xb0c2bd);
 $('world').appendChild(renderer.domElement);renderer.domElement.tabIndex=0;renderer.domElement.setAttribute('aria-label','3D scene. Click to look around; WASD or arrow keys to walk.');
 const camera=new THREE.PerspectiveCamera(58,innerWidth/innerHeight,.06,400);camera.position.set(-11.8,4.2,-20);camera.lookAt(-2.8,2.1,5);
-const hemiLight=new THREE.HemisphereLight(0xdcebea,0x6b6c62,2.15);scene.add(hemiLight);
-const ambientLight=new THREE.AmbientLight(0xdbe3df,.85);scene.add(ambientLight);
+const hemiLight=new THREE.HemisphereLight(0xe0eaf5,0x806e63,2.12);scene.add(hemiLight);
+const ambientLight=new THREE.AmbientLight(0xece3df,.85);scene.add(ambientLight);
 const sun=new THREE.DirectionalLight(0xfff3dc,1.6);sun.position.set(36,63,52);sun.target.position.set(12,0,0);scene.add(sun,sun.target);sun.castShadow=true;sun.shadow.mapSize.set(phoneMode?2048:4096,phoneMode?2048:4096);Object.assign(sun.shadow.camera,{left:-70,right:70,top:65,bottom:-65,near:1,far:160});sun.shadow.normalBias=.04;sun.shadow.bias=-.00015;sun.shadow.radius=3;
-const fill=new THREE.DirectionalLight(0xc1dce0,.4);fill.position.set(-35,20,-35);scene.add(fill);
-const sky=new THREE.Mesh(new THREE.SphereGeometry(220,32,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,uniforms:{top:{value:new THREE.Color('#b4c1c4')},bottom:{value:new THREE.Color('#e6e9e3')}},vertexShader:'varying vec3 p;void main(){p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 p;uniform vec3 top;uniform vec3 bottom;void main(){float h=pow(max(normalize(p).y,0.),.48);gl_FragColor=vec4(mix(bottom,top,h),1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));scene.add(sky);
+const fill=new THREE.DirectionalLight(0xcddff3,.4);fill.position.set(-35,20,-35);scene.add(fill);
+// One small, repeatable field for soft cloud cover and wind on the tank.
+// Mips average out subpixel ripples when looking along the water.
+const weather=(()=>{
+ const bytes=new Uint8Array(128*128*4);
+ let seed=713;
+ for(let i=0;i<bytes.length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;bytes[i]=seed>>>24;}
+ const field=new THREE.DataTexture(bytes,128,128);
+ field.wrapS=field.wrapT=THREE.RepeatWrapping;field.generateMipmaps=true;
+ field.minFilter=THREE.LinearMipMapLinearFilter;field.magFilter=THREE.LinearFilter;field.needsUpdate=true;
+ return field;
+})();
+const sky=new THREE.Mesh(new THREE.SphereGeometry(220,32,16),new THREE.ShaderMaterial({
+ side:THREE.BackSide,depthWrite:false,
+ uniforms:{weather:{value:weather},sunDir:{value:sun.position.clone().sub(sun.target.position).normalize()}},
+ vertexShader:`varying vec3 ray;
+ void main(){
+   vec4 w=modelMatrix*vec4(position,1.);
+   ray=w.xyz-cameraPosition;
+   gl_Position=projectionMatrix*viewMatrix*w;
+ }`,
+ fragmentShader:`varying vec3 ray;
+ uniform sampler2D weather;
+ uniform vec3 sunDir;
+ void main(){
+   vec3 d=normalize(ray);
+   float h=max(d.y,0.);
+   // A high, broken overcast. Fade its detail into the haze at the horizon.
+   vec2 p=d.xz/(h+.18);
+   float cloud=texture2D(weather,p*.019).r*.55+texture2D(weather,p*.045).g*.30+texture2D(weather,p*.1).b*.15;
+   float glow=pow(max(dot(d,sunDir),0.),6.);
+   vec3 light=mix(vec3(1.45,1.55,1.61),vec3(.38,.57,.74),sqrt(h));
+   light+=vec3(.55,.53,.49)*(smoothstep(.21,.76,cloud)-.30)*smoothstep(.02,.35,h);
+   gl_FragColor=vec4(light+glow*vec3(.6,.52,.4),1.);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+ }`
+}));scene.add(sky);
 
 // The ground is cut out below the lake rather than covering its descending banks.
 const terrain=new THREE.Group();terrain.name='Ground';scene.add(terrain);
 // Open ground is red laterite broken by patchy monsoon grass and grit.
-const groundMat=K.M.earth.clone();{const c=document.createElement('canvas');c.width=c.height=512;const x=c.getContext('2d');let n=90127;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
- x.fillStyle='#86553f';x.fillRect(0,0,512,512);
- const soft=(px,py,rx,ry,rgb,a)=>{for(const dx of [-512,0,512])for(const dy of [-512,0,512]){x.save();x.translate(px+dx,py+dy);x.scale(rx,ry);const g=x.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,`rgba(${rgb},${a})`);g.addColorStop(.55,`rgba(${rgb},${a*.7})`);g.addColorStop(1,`rgba(${rgb},0)`);x.fillStyle=g;x.beginPath();x.arc(0,0,1,0,7);x.fill();x.restore();}};
- for(let i=0;i<30;i++)soft(r()*512,r()*512,20+r()*60,20+r()*50,r()<.5?'160,110,82':'110,70,52',.3+r()*.3);
- for(let i=0;i<40;i++)soft(r()*512,r()*512,15+r()*45,12+r()*35,r()<.6?'92,116,56':'74,98,46',i<18?.45+r()*.3:.18+r()*.2);
- for(let i=0;i<16000;i++){const v=r();x.fillStyle=v<.18?'rgba(110,140,66,.5)':v<.32?'rgba(70,94,44,.45)':v<.75?'rgba(176,128,98,.45)':'rgba(70,44,34,.45)';x.fillRect(r()*512,r()*512,1+r()*1.5,1+r()*2.5);}
- groundMat.map=new THREE.CanvasTexture(c);groundMat.map.colorSpace=THREE.SRGBColorSpace;groundMat.map.wrapS=groundMat.map.wrapT=THREE.RepeatWrapping;groundMat.map.repeat.set(.2,.2);groundMat.map.anisotropy=4;groundMat.bumpMap=null;groundMat.color.set('#ffffff');}
+const groundMat=K.M.earth.clone();
+groundMat.map=K.weatheredMap(90127,(u,v,n,grit)=>{
+  const rough=n(49,64)+.72*n(181)+grit;
+  const soil=n(7)+.65*n(21)+.43*rough;
+  const grass=THREE.MathUtils.smoothstep(soil,.29,1.12);
+  const y=88+11*n(4)+9*rough+6*grit;
+  return [y+48-49*grass,y+12*grass,y-21-13*grass];
+});
+groundMat.map.repeat.set(.39,.39);
+groundMat.userData.worldAnchored=true;
+groundMat.bumpMap=null;
+groundMat.color.set('#ffffff');
 function ground(x,z,w,d){const z0=farZ(z-d/2,x),z1=farZ(z+d/2,x);z=(z0+z1)/2;d=z1-z0;const m=K.box(terrain,'Earth',x,-.22,z,w,.44,d,groundMat);m.receiveShadow=true;}
 ground(-73.675,0,136.65,240);ground(-5.175,-72.6,.35,94.8);ground(-5.175,48.6,.35,142.8);ground(108,0,108,240);
 // Shallow notch below the far-bank stair's first below-grade risers.
@@ -44,18 +86,77 @@ ground(-4.25,-77,1.5,80);ground(5.5,-77,13.2,80);ground(-2.3,-77.7,2.4,78.6);gro
 // Leave an actual opening under the small forecourt pond (21.2..26.2, 3 m deep, set back with the temple).
 ground(24.5,-6,59,6);ground(52.175,-23,3.65,28);ground(49.875,-30.25,.95,13.5);ground(49.875,-14.9,.95,11.8);ground(24.5,K.templeShiftZ/2-4.3,59,K.templeShiftZ-2.6);ground(24.5,K.templeShiftZ-.7,59,1.4);ground(24.5,60+K.templeShiftZ/2,59,120-K.templeShiftZ);ground(11,K.templeShiftZ-3.5,32,4.2);ground(43,K.templeShiftZ-3.5,22,4.2);
 const landscape=buildLandscape(K,{mobile:phoneMode});scene.add(landscape);const house=buildHouse(K);scene.add(house);const temple=buildTemple(K);scene.add(temple);
+const contacts=bakeContacts([terrain,house,temple,landscape],K.roofs,renderer,phoneMode);
 const optimization=[house,temple,landscape].map(root=>optimizeStaticScene(root,K.roofs,phoneMode?12:24,phoneMode?16:32));
 
-const waterShader={uniforms:{tDiffuse:{value:null},textureMatrix:{value:new THREE.Matrix4()},color:{value:null},time:{value:0},eye:{value:camera.position}},vertexShader:'uniform mat4 textureMatrix;varying vec4 vUv;varying vec3 wp;void main(){vUv=textureMatrix*vec4(position,1.);vec4 w=modelMatrix*vec4(position,1.);wp=w.xyz;gl_Position=projectionMatrix*viewMatrix*w;}',fragmentShader:`uniform sampler2D tDiffuse;uniform float time;uniform vec3 eye;uniform vec3 color;varying vec4 vUv;varying vec3 wp;
-void main(){vec2 q=wp.xz;vec4 uv=vUv;float a=sin(q.x*1.8+q.y*.4+time*.7),b=cos(q.y*2.5-q.x*.5+time*.5);float c=(sin(dot(q,vec2(6.1,2.9))+time*1.6)+sin(dot(q,vec2(-3.7,7.3))-time*1.3)+sin(dot(q,vec2(4.3,-6.7))+time*1.9))/3.,d=(sin(dot(q,vec2(11.3,5.9))-time*2.1)+sin(dot(q,vec2(-8.9,12.7))+time*1.7)+sin(dot(q,vec2(13.9,-9.1))-time*2.4))/3.;uv.xy+=(vec2(a,b)*.0016+vec2(c,d)*.0022)*uv.w;vec3 reflection=texture2DProj(tDiffuse,uv).rgb;float grazing=pow(1.-max(normalize(eye-wp).y,0.),2.);vec3 lake=color*(.82+.12*sin(q.x*.3+q.y*.7)+.035*c+.02*d);vec3 lift=max(reflection-lake,0.);gl_FragColor=vec4(lake+lift*(.17+.09*c+grazing*.32)+(reflection-lake)*.03,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}`};
-const water=new Reflector(new THREE.PlaneGeometry(54.4,farZ(-9)-farZ(-37)),{color:0x6c905f,textureWidth:phoneMode?384:768,textureHeight:phoneMode?384:768,multisample:0,clipBias:.004,shader:waterShader});const waterMat=water.material;water.rotation.x=-Math.PI/2;water.position.set(22.2,-2.1,(farZ(-9)+farZ(-37))/2);water.name='Reflective lake water';scene.add(water);
+// The green in the 2011 tank is strongest in open water. Reflections of the
+// white arcade and the dark retaining walls both survive the surface ripples.
+const waterShader={
+ uniforms:{tDiffuse:{value:null},textureMatrix:{value:new THREE.Matrix4()},color:{value:null},time:{value:0},
+  weather:{value:null},halfSize:{value:new THREE.Vector2(27.2,(farZ(-9)-farZ(-37))/2)}},
+ vertexShader:`uniform mat4 textureMatrix;
+ varying vec4 vUv;
+ varying vec3 wp;
+ varying vec2 local;
+ void main(){
+   vUv=textureMatrix*vec4(position,1.);
+   local=position.xy;
+   vec4 w=modelMatrix*vec4(position,1.);
+   wp=w.xyz;
+   gl_Position=projectionMatrix*viewMatrix*w;
+ }`,
+ fragmentShader:`uniform sampler2D tDiffuse,weather;
+ uniform float time;
+ uniform vec3 color;
+ uniform vec2 halfSize;
+ varying vec4 vUv;
+ varying vec3 wp;
+ varying vec2 local;
+ void main(){
+   vec2 q=wp.xz;
+   vec3 view=normalize(cameraPosition-wp);
+   // Crossed wind ripples, stretched along the crests. Keep the broad
+   // swells in world space so they do not track the viewer's footsteps.
+   vec2 wind=mat2(.94,.342,-.342,.94)*q;
+   vec2 swell=texture2D(weather,wind*vec2(.012,.029)+time*vec2(.0008,.003)).rg-.5;
+   vec2 fine=texture2D(weather,wind*vec2(.047,.154)+swell*.006+time*vec2(-.002,.012)).ba-.5;
+   vec2 chop=texture2D(weather,q*vec2(.128,.206)+time*vec2(.01,-.018)).rg-.5;
+   vec2 slopes=swell*.011+fine*.019+chop*.009;
+   vec2 uv=vUv.xy/vUv.w;
+   vec2 offset=vec2(dot(slopes,vec2(view.z,-view.x))*.55,dot(slopes,view.xz));
+   vec3 mirror=texture2D(tDiffuse,clamp(uv+offset,.001,.999)).rgb;
+   // The masonry projects 1.75 m into the tank. Water close to the
+   // submerged treads and the pavilion plinth receives less skylight.
+   vec2 edge=halfSize-abs(local);
+   float island=length(max(abs(q-vec2(34.,-30.1))-vec2(3.115,3.5),0.));
+   float distanceToStone=min(min(edge.x,edge.y)-1.75,island);
+   float open=smoothstep(-.45,2.4,distanceToStone+swell.x*.32);
+   float variation=texture2D(weather,q*.0021).b-.5;
+   vec3 body=color*(.91+.16*variation+.08*swell.y+.055*fine.y)*mix(.42,1.,open);
+   float facing=clamp(view.y+dot(view.xz,slopes),0.,1.);
+   float fresnel=.13+.64*pow(1.-facing,3.);
+   gl_FragColor=vec4(mix(body,mirror,fresnel),1.);
+   #include <tonemapping_fragment>
+   #include <colorspace_fragment>
+ }`
+};
+const water=new Reflector(new THREE.PlaneGeometry(54.4,farZ(-9)-farZ(-37)),{color:0x628963,textureWidth:phoneMode?384:768,textureHeight:phoneMode?384:768,multisample:0,clipBias:.004,shader:waterShader});const waterMat=water.material;waterMat.uniforms.weather.value=weather;water.rotation.x=-Math.PI/2;water.position.set(22.2,-2.1,(farZ(-9)+farZ(-37))/2);water.name='Reflective lake water';scene.add(water);
 // Phone reflections update every other frame; ripples still animate each frame.
 // The mirror camera only draws layer 1. It omits enclosed interiors (house rooms
 // behind the front wall, the temple court behind its frontage), ground-level
-// surfaces the mirror only sees from below, and detail too small to survive the
+// surfaces away from the banks, and detail too small to survive the
 // low-resolution, rippled reflection.
-{const box=new THREE.Box3(),size=new THREE.Vector3(),hidden=b=>(b.min.x>-12.6&&b.max.x<12.6&&b.min.z>1.9&&b.max.z<19&&b.max.y<3.9)||(b.min.x>20&&b.max.x<58&&b.min.z>6.5&&b.max.z<40&&b.max.y<4.6)||b.max.y<.3||b.getSize(size).length()<.9;
- scene.traverse(o=>{if(!(o.isMesh||o.isLine||o.isPoints)||o===water)return;if(o.isInstancedMesh){o.computeBoundingBox();box.copy(o.boundingBox).applyMatrix4(o.matrixWorld);}else box.setFromObject(o);if(!hidden(box))o.layers.enable(1);});
+{const box=new THREE.Box3(),size=new THREE.Vector3(),hidden=b=>(b.min.x>-12.6&&b.max.x<12.6&&b.min.z>1.9&&b.max.z<19&&b.max.y<3.9)||(b.min.x>20&&b.max.x<58&&b.min.z>6.5&&b.max.z<40&&b.max.y<4.6)||
+   (b.max.y<.3&&(b.max.y<water.position.y||b.max.x<-5||b.min.x>49.4||b.min.z>-9||b.max.z<farZ(-37)))||b.getSize(size).length()<.9;
+ // The reflected scene needs the same lights as the main camera. Without
+ // them, all shaded materials are black in the reflection except for fog.
+ scene.traverse(o=>{
+  if(o.isLight){o.layers.enable(1);return;}
+  if(!(o.isMesh||o.isLine||o.isPoints)||o===water)return;
+  if(o.isInstancedMesh){o.computeBoundingBox();box.copy(o.boundingBox).applyMatrix4(o.matrixWorld);}
+  else box.setFromObject(o);
+  if(!hidden(box))o.layers.enable(1);
+ });
  water.camera.layers.set(1);}
 const reflectFrame=water.onBeforeRender;let reflectionFrame=0;
 water.onBeforeRender=function(...args){if(!phoneMode||reflectionFrame++%2===0)reflectFrame.apply(this,args);};
@@ -67,7 +168,7 @@ water.onBeforeRender=function(...args){if(!phoneMode||reflectionFrame++%2===0)re
 // room is dark from outside and readable from inside. SKY_OCCLUSION=false restores the old light.
 // SKY_FLOOR is the share of indirect light left where no sky is seen; SKY_INDOOR_GAIN multiplies the
 // outdoor exposure (set on the renderer above, and never changed in the open) for a wholly roofed view.
-const SKY_OCCLUSION=true,SKY_FLOOR=.15,SKY_INDOOR_GAIN=5.3,SKY_ADAPT_SECONDS=.5;
+const SKY_OCCLUSION=true,SKY_FLOOR=.18,SKY_INDOOR_GAIN=3.6,SKY_ADAPT_SECONDS=.62;
 const skyShade=SKY_OCCLUSION?(()=>{
  // 10 cm texels over house, temple, lakeside buildings and pavilion (20 cm on phones).
  // Walls look for the roof's edge along TAPS samples, STEP metres apart: fewer and coarser on phones.
@@ -77,7 +178,7 @@ const skyShade=SKY_OCCLUSION?(()=>{
  // skyMap: roof cover, cover x roof height (both blurred), ground-storey walls, upper-storey walls.
  // skyTop: roof height, sharp; and whether any roof stands within reach, so open country skips the work.
  const map=new THREE.DataTexture(half,N,N,THREE.RGBAFormat,THREE.HalfFloatType),topMap=new THREE.DataTexture(halfTop,N,N,THREE.RGFormat,THREE.HalfFloatType);map.magFilter=map.minFilter=topMap.magFilter=topMap.minFilter=THREE.LinearFilter;
- const uniforms={skyMap:{value:map},skyTop:{value:topMap}},skyRect=`vec3(${X0.toFixed(1)},${Z0.toFixed(1)},${(1/S).toFixed(8)})`,skyDim=(1-SKY_FLOOR).toFixed(3);
+ const uniforms={skyMap:{value:map},skyTop:{value:topMap},contactMap:{value:contacts.map}},skyRect=`vec3(${X0.toFixed(1)},${Z0.toFixed(1)},${(1/S).toFixed(8)})`,skyDim=(1-SKY_FLOOR).toFixed(3);
  const target=new THREE.WebGLRenderTarget(N,N),eye=new THREE.OrthographicCamera(-S/2,S/2,S/2,-S/2,1,200);
  eye.position.set(X0+S/2,120,Z0+S/2);eye.rotation.x=-Math.PI/2;eye.layers.set(OCCLUDER);
  // Height goes out as 16 bits in two colour bytes, so the read-back needs no float target.
@@ -167,7 +268,7 @@ if(textureLod(skyTop,(vSkyP.xz-skyRect.xy)*skyRect.z,0.).g>0.){vec3 skyN=inverse
    skyOpen+=best;}
   skyOcc*=1.-.55*skyDown*min(1.,skyOpen*.5);}
  skyKeep=1.-skyDim*skyOcc;}
-`+THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );',`getDirectionalLightInfo( directionalLight, directLight );
+${contacts.shader}`+THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );',`getDirectionalLightInfo( directionalLight, directLight );
 #if ( UNROLLED_LOOP_INDEX >= NUM_DIR_LIGHT_SHADOWS )
 directLight.color*=skyKeep; // the unshadowed sky fill is hidden by a roof as well
 #endif`)+`
@@ -185,7 +286,7 @@ vec4 skyP=vec4(transformed,1.);
 skyP=instanceMatrix*skyP;
 #endif
 vSkyP=(modelMatrix*skyP).xyz;`);
-   s.fragmentShader=`uniform sampler2D skyMap,skyTop;varying vec3 vSkyP;const vec3 skyRect=${skyRect};const float skyDim=${skyDim};
+   s.fragmentShader=`uniform sampler2D skyMap,skyTop;uniform highp sampler3D contactMap;varying vec3 vSkyP;const vec3 skyRect=${skyRect};const float skyDim=${skyDim};
 #define SKY_AT(p) textureLod(skyMap,((p)-skyRect.xy)*skyRect.z,0.)
 `+s.fragmentShader.replace('#include <lights_fragment_begin>',glsl);};
   m.customProgramCacheKey=function(){return key.call(this)+'|sky';};}
@@ -194,16 +295,23 @@ vSkyP=(modelMatrix*skyP).xyz;`);
 })():null;
 // A camera that is placed (teleport, photo viewpoint, alignment, capture tool) settles at once, so
 // fixed-camera captures are deterministic; a camera that walks or flies adapts over half a second.
-// The eye adapts only under a roof, and only once most of the view is roofed: from the veranda's
-// edge the court keeps its outdoor exposure and the rooms beyond it stay dark. Phones meter every third frame.
+// Allow for peripheral daylight. A close wall may fill the view at a porch edge
+// or at the top of an open stair, but our eyes are still adapted to the outdoors.
+const surround=Array.from({length:12},(_,i)=>[2*Math.cos(i*Math.PI/6),2*Math.sin(i*Math.PI/6)]);
 let skyAdapted=-1,skyMetered=0,skyFrame=0;const skyOutdoor=renderer.toneMappingExposure,skyLast=new THREE.Vector3(),skyTurn=new THREE.Quaternion();
 function adaptExposure(dt){
  if(!skyShade)return;
  const p=camera.position,placed=skyAdapted<0||aligning||p.distanceTo(skyLast)>1.5||camera.quaternion.angleTo(skyTurn)>.5;
- if(placed||!phoneMode||skyFrame++%3===0)skyMetered=(skyShade.below(p.x,p.y,p.z)||[[1.2,0],[-1.2,0],[0,1.2],[0,-1.2],[.85,.85],[.85,-.85],[-.85,.85],[-.85,-.85]].filter(([dx,dz])=>skyShade.below(p.x+dx,p.y,p.z+dz)).length>=5)?THREE.MathUtils.smoothstep(skyShade.meter(camera),.5,.9):0; // under a roof, or in a small well with roof on most sides (the temple's entrance passage, 15.15.51); the edge of a court does not count
+ if(placed||!phoneMode||skyFrame++%3===0){
+  let shelter=skyShade.below(p.x,p.y,p.z)?2:0;
+  for(const [dx,dz] of surround)if(skyShade.below(p.x+dx,p.y,p.z+dz))shelter++;
+  const indoors=THREE.MathUtils.smoothstep(shelter,5,14);
+  skyMetered=indoors?indoors*THREE.MathUtils.smoothstep(skyShade.meter(camera),.46,.86):0;
+ }
  skyAdapted=placed?skyMetered:skyMetered+(skyAdapted-skyMetered)*Math.exp(-3*dt/SKY_ADAPT_SECONDS);skyLast.copy(p);skyTurn.copy(camera.quaternion);
- // Mean luminance falls as more of the view is roofed; the exposure is its inverse.
- renderer.toneMappingExposure=skyAdapted<.001?skyOutdoor:skyOutdoor/(1-skyAdapted+skyAdapted/SKY_INDOOR_GAIN);
+ // Smooth in exposure stops so that a single bright opening does not
+ // cause a much larger jump in the deep interior than it does outdoors.
+ renderer.toneMappingExposure=skyOutdoor*Math.pow(SKY_INDOOR_GAIN,skyAdapted);
 }
 
 const orbit=new OrbitControls(camera,renderer.domElement);orbit.enabled=false;orbit.enableDamping=true;orbit.dampingFactor=.09;orbit.target.set(8,1,-7);orbit.minDistance=4;orbit.maxDistance=145;orbit.maxPolarAngle=Math.PI*.48;orbit.minPolarAngle=.04;
@@ -211,23 +319,28 @@ orbit.enableZoom=false;
 const keys=new Set();let aligning=false,mode='tour',entered=true,drag=false,lastMouse=null,yaw=Math.PI,pitch=0,feet=0,speed=2.6,sensitivity=1,lifted=false,walkPosition=new THREE.Vector3(-3.8,1.62,-2),lastSafe=new THREE.Vector3(-3.8,1.62,-2),currentPhoto='house',wheelTravel=0,tourTime=0,tourPaused=false,tourLabel='In front of the house';
 const directions={ArrowUp:'KeyW',ArrowDown:'KeyS',ArrowLeft:'KeyA',ArrowRight:'KeyD'};
 const destinations={
-
- front:{p:[-3.8,0,-2],target:[-3.8,1.6,9]},courtyard:{p:[-9.5,.035,12.6],target:[-8.2,1.3,7.5]},kitchen:{p:[-13.5,.45,15.9],target:[-14.7,1.5,17.1]},upstairs:{p:[-6.45,3.85,1],target:[-6.45,4.9,-18]},lake:{p:[0,0,-7.6],target:[4,-.2,-24]},pavilion:{p:[34,-1.27,-32],target:[34,.02,-28.6]},temple:{p:[39,0,-2],target:[39,3.7,9.5]},templecourt:{p:[30,.1,18.5],target:[41,2,21.5]}
-
+ front:{p:[-3.8,0,-2],target:[-3.8,1.6,9]},
+ courtyard:{p:[-7.2,.035,6.12],target:[-8.94,1.03,9.52],fov:69},
+ kitchen:{p:[-13.28,.45,15.44],target:[-14.7,1.34,17.1],fov:69},
+ upstairs:{p:[-6.45,3.85,1],target:[-6.45,4.9,-18]},
+ lake:{p:[15.92,.055,-9.6],target:[23.65,-1.26,-12.52],fov:66},
+ pavilion:{p:[36.11,-1.27,-31.68],target:[29.9,.74,-23],fov:62},
+ temple:{p:[39,0,-2],target:[39,3.7,9.5]},
+ templecourt:{p:[32.7,.1,17.6],target:[41,2.7,16.2],fov:74}
 };
 // Family correction: all four veranda views are BEFORE the main door at z=2.05.
 // Entering faces +Z, so the photographer's left is +X; the room wall is on the right.
-const photos={house:{url:'house-front.jpg',caption:'September 2011 · The front of the house · 15.28.36',p:[-5.2,.051,-7.7],target:[-4.2,3.5,.4],fov:96},veranda:{url:'veranda.jpg',caption:'September 2011 · Before the main door, left veranda · 14.56.30',p:[-3.8,.079,1.18],target:[0.5,1.70,.35],fov:72},lake:{url:'lake.jpg',caption:'September 2011 · The lake, pavilion and temple',p:[-7,2,-34],target:[30,2,4.5]},temple:{url:'temple-entrance.jpg',caption:'September 2011 · Temple entrance, from slightly left · 15.19.41',p:[42.3,.051,-2],target:[38.8,3.85,3.3],fov:84}};
+const photos={house:{url:'house-front.jpg',caption:'September 2011 · The front of the house · 15.28.36',p:[-7.49,0,-11.82],target:[-3.2,3.73,1.2],fov:60},veranda:{url:'veranda.jpg',caption:'September 2011 · Before the main door, left veranda · 14.56.30',p:[-3.8,.079,1.18],target:[0.5,1.70,.35],fov:72},lake:{url:'lake.jpg',caption:'September 2011 · The lake, pavilion and temple',p:[-7,2,-34],target:[30,2,4.5]},temple:{url:'temple-entrance.jpg',caption:'September 2011 · Temple entrance, from slightly left · 15.19.41',p:[42.3,.051,-2],target:[38.8,3.85,3.3],fov:84}};
 photos.houseleft={url:'house-front-left.jpg',caption:'September 2011 · Front of the house, looking left towards the temple · 15.28.45',p:[-6,.051,-7.6],target:[40,3.2,-1.5],fov:76};
 destinations.house=photos.house;destinations.houseleft=photos.houseleft;
 photos.verandaleft={url:'veranda-left-passage.jpg',caption:'September 2011 · Before the main door, along the left walkway · 14.56.07',p:[-1.9,.455,-.25],target:[0.4,1.68,1.05],fov:68};
 photos.verandaseat={url:'veranda-left-seat.jpg',caption:'September 2011 · Before the main door, left sitting bay · 14.56.22',p:[-3.75,.079,1.32],target:[0.3,1.65,1.15],fov:72};
 photos.verandaright={url:'veranda-right.jpg',caption:'September 2011 · Before the main door, right sitting bay · 14.56.47',p:[-3.85,.079,1.32],target:[-7.9,1.65,1.15],fov:72};
 for(const key of ['veranda','verandaleft','verandaseat','verandaright'])destinations[key]=photos[key];
-destinations.templesanctum={p:[35.2,.55,26.5],target:[39,2.3,28.7],fov:72};
+destinations.templesanctum={p:[35.25,.55,25.15],target:[35.81,2.07,30.39],fov:72};
 destinations.templesanctumfront={p:[43,.55,25.5],target:[39,2.25,20.8],fov:76};
-destinations.templeupperhall={p:[44.55,4.08,4.87],target:[32.0,5.45,5.3],fov:72};
-destinations.templesidebay={p:[29.8,.1,15.4],target:[26.2,1.9,11],fov:70};
+destinations.templeupperhall={p:[43.74,4.09,6.09],target:[37,4.68,5.54],fov:73};
+destinations.templesidebay={p:[28.2,.112,16.1],target:[25.48,1.78,14.4],fov:72};
 destinations.templehall={p:[24.6,.10,18.9],target:[22.3,2.1,12.3],fov:76};
 destinations.templehallbay={p:[25.7,.10,16],target:[24.6,2.1,11.35],fov:70};
 destinations.courtpassage={p:[-13.65,.45,11.8],target:[-13.3,1.8,5.7],fov:68};
@@ -247,7 +360,7 @@ photos.templehouse={url:'temple-towards-house.jpg',caption:'September 2011 · In
 destinations.templehouse=photos.templehouse;
 // Manual views from the newly identified photos; source images remain local references.
 destinations.templebellreturn={p:[40.6,.1,13.7],target:[36.6,2.0,12.1],fov:72};
-destinations.templebellwide={p:[38.9,.1,17.9],target:[36.7,2.1,12.1],fov:76};
+destinations.templebellwide={p:[34.8,.1,16.32],target:[36.75,2.15,12.2],fov:68};
 destinations.templepoles={p:[45.8,.1,18.8],target:[30.5,2.6,15.2],fov:74};
 destinations.templebell={p:[39.74,.1,12.28],target:[36.6,1.8,12.1],fov:66};
 
@@ -281,7 +394,7 @@ photos.upperright={url:'house-upper-right.jpg',caption:'September 2011 · Same u
 destinations.upstairs=photos.upperahead;destinations.upperahead=photos.upperahead;destinations.upperright=photos.upperright;
 destinations.upperfarther={p:[-4.8,3.85,.72],target:[52,1.4,-35],fov:70};
 destinations.houseexitleft={p:[5.4,.051,-5.3],target:[-40,2.8,-6.8],fov:68};
-destinations.templeentryreturn={p:[48.5,.1,15.2],target:[50.7,2.0,10.9],fov:75};
+destinations.templeentryreturn={p:[48.4,.1,15.75],target:[44.67,2.12,11.95],fov:70};
 const tour=createPhotoTour(photos,supportY,K.houseShiftX,K.templeShiftZ);
 // Change only the entry time: the route, segment order and loop stay intact.
 const tourStartTime=tour.spans.find(s=>s.a.label==='Along the lane').start;
@@ -439,8 +552,15 @@ function adaptPhoneResolution(frameTime){
   if(average>1/32&&renderScale>.75){renderScale=Math.max(.75,renderScale-.125);renderer.setPixelRatio(renderScale);}
   qualityTime=0;qualityFrames=0;
 }
-function animate(){requestAnimationFrame(animate);const frameTime=clock.getDelta();adaptPhoneResolution(frameTime);const dt=Math.min(frameTime,.10);elapsed+=dt;if(!aligning&&!['walk','fly'].includes(mode))walkPad(dt);if(mode==='tour'){const step=!tourPaused&&!$('about').open?Math.min(frameTime,1):0;if(introClock!==null){introClock+=step;if(introClock>=tour.intro.duration)introClock=null;}else tourTime+=step;const view=introClock!==null?tour.intro.sample(introClock):tour.sample(tourTime);camera.position.copy(view.position);if(introClock===null)camera.position.y+=lakeCameraLift(camera.position.x,camera.position.z);camera.quaternion.copy(view.quaternion);setLens(view.fov);tourLabel=view.label;if(view.photo&&!tourPaused&&currentPhoto!==view.photo)showPhoto(view.photo);}else move(dt);if(mode==='orbit')orbit.update();waterMat.uniforms.time.value=elapsed;waterMat.uniforms.eye.value.copy(camera.position);adaptExposure(frameTime);renderer.render(scene,camera);renderer.shadowMap.autoUpdate=false;if(frames++%8===0){$('location').textContent=mode==='tour'?tourLabel.replace(/ · \d\d\.\d\d\.\d\d$/,''):mode==='orbit'?'Seen from above':location(camera.position.x,camera.position.z,camera.position.y);}}
-startTour();animate();$('loading').hidden=true;
+function animate(){requestAnimationFrame(animate);const frameTime=clock.getDelta();adaptPhoneResolution(frameTime);const dt=Math.min(frameTime,.10);elapsed+=dt;if(!aligning&&!['walk','fly'].includes(mode))walkPad(dt);if(mode==='tour'){const step=!tourPaused&&!$('about').open?Math.min(frameTime,1):0;if(introClock!==null){introClock+=step;if(introClock>=tour.intro.duration)introClock=null;}else tourTime+=step;const view=introClock!==null?tour.intro.sample(introClock):tour.sample(tourTime);camera.position.copy(view.position);if(introClock===null)camera.position.y+=lakeCameraLift(camera.position.x,camera.position.z);camera.quaternion.copy(view.quaternion);setLens(view.fov);tourLabel=view.label;if(view.photo&&!tourPaused&&currentPhoto!==view.photo)showPhoto(view.photo);}else move(dt);if(mode==='orbit')orbit.update();waterMat.uniforms.time.value=elapsed;adaptExposure(frameTime);renderer.render(scene,camera);renderer.shadowMap.autoUpdate=false;if(frames++%8===0){$('location').textContent=mode==='tour'?tourLabel.replace(/ · \d\d\.\d\d\.\d\d$/,''):mode==='orbit'?'Seen from above':location(camera.position.x,camera.position.z,camera.position.y);}}
+// Queue the material programs together before the first draw. Waiting for each
+// shader at its first use serializes compilation, especially for the lake.
+renderer.compile(scene,camera);
+renderer.setRenderTarget(water.getRenderTarget());
+renderer.compile(scene,water.camera);
+renderer.setRenderTarget(null);
+// Do not charge startup time to the opening pan.
+startTour();animate();clock.start();$('loading').hidden=true;
 // ?align opens the photo alignment tool directly; ?align=14.59.54 jumps to that photo.
 {const find=new URLSearchParams(window.location.search).get('align');if(find!==null)photoAlignment.open(find);}
 addEventListener('resize',()=>{if(aligning)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});

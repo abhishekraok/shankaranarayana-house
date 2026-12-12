@@ -10,6 +10,7 @@ export async function installModelNotes({camera,release,place,teleport,isBusy}){
   if(!local)return;
   let model=null;
   try{const r=await fetch('./model-version',{cache:'no-store'});if(!r.ok)return;model=await r.json();}catch{return;}
+  if(model.hasPhotoFolder===false)return;
   let notes=[];
   try{const r=await fetch(FILE,{cache:'no-store'});if(r.ok){const d=await r.json();if(d.schema===SCHEMA&&Array.isArray(d.notes))notes=d.notes;}}catch{}
 

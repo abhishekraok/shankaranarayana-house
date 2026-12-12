@@ -76,69 +76,96 @@ export function buildLandscape(K, {mobile=false}={}) {
   roadSamples.forEach(p=>{p.y=roadRise(p.x);});
   const roadHalfWidth=p=>1.70+.50*THREE.MathUtils.smoothstep(p.x,9,28);
   function roadRibbon(name,extra,height,material){
-    const positions=[],uv=[],indices=[];
+    const positions=[],uv=[],indices=[],sides=[-1,-.93,.93,1];
+    let distance=0;
     roadSamples.forEach((p,i)=>{
       const prev=roadSamples[Math.max(i-1,0)],next=roadSamples[Math.min(i+1,roadSamples.length-1)];
-      const dir=next.clone().sub(prev).normalize(),normal=new THREE.Vector3(-dir.z,0,dir.x);
+      const dir=next.clone().sub(prev),normal=new THREE.Vector3(-dir.z,0,dir.x).normalize();
       const width=roadHalfWidth(p)+extra+(extra?Math.sin(i*2.7)*.15:Math.sin(i*1.9)*.035);
-      for(const side of [-1,1]){const v=p.clone().addScaledVector(normal,width*side);positions.push(v.x,p.y+height,v.z);uv.push(i*.11,(side+1)/2);}
-      if(i&&!(extra===0&&p.x>47)){const j=(i-1)*2;indices.push(j,j+1,j+2,j+1,j+3,j+2);} // 15.19.57: the asphalt stops short of the stage; laterite runs on to its stair
+      distance+=prev.distanceTo(p);
+      // Roll the last few centimetres down into the verge. Map by metres
+      // along the curve, as spline intervals are much longer by the house.
+      for(const side of sides){
+        const v=p.clone().addScaledVector(normal,width*side);
+        const y=Math.abs(side)<1?height:extra?.004:.027;
+        positions.push(v.x,p.y+y,v.z);
+        if(extra)uv.push(v.x/5,v.z/5);
+        else uv.push(distance/7,(side+1)/2);
+      }
+      // 15.19.57: the asphalt stops short of the stage, with laterite up to the stair.
+      if(i&&(extra||p.x<=47))for(let k=0;k<sides.length-1;k++){
+        const a=(i-1)*sides.length+k,b=a+sides.length;
+        indices.push(a,a+1,b,a+1,b+1,b);
+      }
       if(!extra&&i){
-        const a=roadSamples[i-1];
-        K.ramp((a.x+p.x)/2,(a.z+p.z)/2,p.x-a.x+.02,width*2+1.4+Math.abs(p.z-a.z),'-x',p.y+.051,a.y+.051);
+        K.ramp((prev.x+p.x)/2,(prev.z+p.z)/2,p.x-prev.x+.02,width*2+1.4+Math.abs(p.z-prev.z),'-x',p.y+.051,prev.y+.051);
       }
     });
-    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geometry.setIndex(indices);geometry.computeVertexNormals();
-    const ribbon=new THREE.Mesh(geometry,material);ribbon.name=name;group.add(ribbon);
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geometry.setIndex(indices);geometry.computeVertexNormals();
+    const ribbon=new THREE.Mesh(geometry,material);
+    ribbon.name=name;ribbon.receiveShadow=true;group.add(ribbon);
   }
-  const laneCanvas=document.createElement('canvas');laneCanvas.width=laneCanvas.height=256;const laneContext=laneCanvas.getContext('2d');laneContext.fillStyle='#716c6c';laneContext.fillRect(0,0,256,256);
-  for(let i=0;i<6000;i++){const shade=70+Math.floor(random()*80);laneContext.fillStyle=`rgba(${shade},${shade},${shade},.3)`;laneContext.fillRect(random()*256,random()*256,1,1);}
-  // 14.58.35 / 15.00.01: patched, sun-faded asphalt with crumbling edges that
-  // expose the red laterite. A private PRNG keeps the grove sequence stable.
-  {let n=40417;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};const c=laneContext;
-   // Soft blotches (radial gradients; canvas filters are unavailable on iOS).
-   const blob=(x,y,rx,ry,rgb,a)=>{for(const dx of [-256,0,256]){c.save();c.translate(x+dx,y);c.scale(rx,ry);const g=c.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,`rgba(${rgb},${a})`);g.addColorStop(1,`rgba(${rgb},0)`);c.fillStyle=g;c.beginPath();c.arc(0,0,1,0,7);c.fill();c.restore();}};
-   for(let i=0;i<40;i++)blob(r()*256,30+r()*196,14+r()*50,6+r()*18,'128,125,120',.25+r()*.25);
-   for(let i=0;i<22;i++)blob(r()*256,30+r()*196,8+r()*28,5+r()*12,'50,50,52',.3+r()*.3);
-   for(const y of [78,178]){const gr=c.createLinearGradient(0,y-24,0,y+24);gr.addColorStop(0,'rgba(150,146,140,0)');gr.addColorStop(.5,'rgba(150,146,140,.22)');gr.addColorStop(1,'rgba(150,146,140,0)');c.fillStyle=gr;c.fillRect(0,y-24,256,48);}
-   c.strokeStyle='rgba(40,40,42,.22)';c.lineWidth=.7;for(let i=0;i<14;i++){let x=r()*256,y=30+r()*196;c.beginPath();c.moveTo(x,y);for(let k=0;k<6;k++){x+=r()*14-4;y+=r()*12-6;c.lineTo(x,y);}c.stroke();}
-   for(const top of [true,false]){c.fillStyle='#8f5f48';c.beginPath();c.moveTo(0,top?0:256);for(let x=0;x<=256;x+=8){const d=3+r()*9+(r()<.15?r()*16:0);c.lineTo(x,top?d:256-d);}c.lineTo(256,top?0:256);c.fill();
-    for(let i=0;i<220;i++){c.fillStyle=r()<.5?'rgba(185,132,106,.55)':'rgba(90,60,46,.5)';c.fillRect(r()*256,top?r()*10:246+r()*10,1+r()*2,1+r()*2);}}
-  }
-  const laneMap=new THREE.CanvasTexture(laneCanvas);laneMap.colorSpace=THREE.SRGBColorSpace;laneMap.wrapS=laneMap.wrapT=THREE.RepeatWrapping;materials.lane.map=laneMap;materials.lane.color.set('#ffffff');
-  // Worn laterite shoulders, with grass creeping in from the outer edge.
-  const shoulder=materials.redSoil.clone();
-  {const c=document.createElement('canvas');c.width=256;c.height=128;const x=c.getContext('2d');let n=51137;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-   x.fillStyle='#96604a';x.fillRect(0,0,256,128);
-   for(let i=0;i<2600;i++){const l=r()>.5;x.fillStyle=l?'rgba(190,138,108,.5)':'rgba(96,62,46,.45)';x.fillRect(r()*256,r()*128,1+r()*2.5,1+r()*2.5);}
-   for(let i=0;i<40;i++){x.fillStyle=`rgba(170,120,90,${.15+r()*.2})`;x.fillRect(r()*256,10+r()*108,10+r()*40,3+r()*10);}
-   for(const top of [true,false])for(let i=0;i<300;i++){const d=Math.pow(r(),2.2)*16;x.fillStyle=r()<.6?`rgba(92,122,56,${.5+r()*.4})`:`rgba(62,88,40,${.5+r()*.4})`;x.fillRect(r()*256,top?d:127-d,1+r()*3,1+r()*4);}
-   const m=new THREE.CanvasTexture(c);m.colorSpace=THREE.SRGBColorSpace;m.wrapS=m.wrapT=THREE.RepeatWrapping;m.anisotropy=4;shoulder.map=m;shoulder.color.set('#ffffff');}
+  // 14.58.35 / 15.00.01: pinkish faded asphalt breaks into loose red gravel.
+  // Preserve the placement sequence used to position all subsequent vegetation.
+  for(let i=0;i<6000*3;i++)random();
+  const smooth=THREE.MathUtils.smoothstep;
+  const laneMap=K.weatheredMap(40417,(u,v,n,g)=>{
+    const d=Math.min(v,1-v),grain=n(223,125)+g,coarse=n(9,5)+.5*n(24,15);
+    const mottling=coarse*.48+n(61,32)*.44+grain*.42;
+    const worn=1-smooth(Math.abs(d-.29+.009*coarse),.005,.12);
+    const shoulder=1-smooth(d+.026*mottling+.007*g,.004,.056);
+    const earth=1-smooth(d+.018*mottling+.007*g,.012,.125);
+    const patch=smooth(mottling+.4*n(4,5),.60,1.52);
+    const aggregate=12*grain+7*coarse+4*n(102,67);
+    const y=117+aggregate+5*worn-12*patch+shoulder*(14*g+6*grain);
+    return [y+4+14*earth+24*shoulder,y-3-15*shoulder,y-3-7*earth-23*shoulder];
+  },1024,512);
+  materials.lane.map=laneMap;materials.lane.color.set('#ffffff');
+  // The shoulder, dirt lane and forecourt are the same laterite. Exposed
+  // grains and compacted patches should have a consistent physical size.
+  const laterite=K.weatheredMap(51137,(u,v,n,g)=>{
+    const pebbles=n(210,187)*.7+g;
+    const dust=n(7,6)+.58*n(16)+.48*n(44);
+    const y=103+11*dust+17*pebbles+22*smooth(pebbles,.92,1.48);
+    return [y+48-5*dust,y,y-21+3*dust];
+  });
+  const shoulder=new THREE.MeshStandardMaterial({map:laterite,roughness:1});
+  const forecourtSoil=shoulder.clone();
+  forecourtSoil.color.set('#f8eee8');
+  forecourtSoil.map=laterite.clone();
+  forecourtSoil.map.repeat.set(.4,.4);
+  forecourtSoil.map.needsUpdate=true;
+  forecourtSoil.userData.worldAnchored=true;
   roadRibbon('Irregular laterite shoulders of the front lane',.70,.029,shoulder);
   roadRibbon('Narrow asphalt lane curving away from the temple',0,.051,materials.lane);
-  // Sloping earth joins the raised asphalt shoulder back to the existing ground.
+  // The embankment starts under the gravel, even where the shoulder narrows.
   for(const side of [-1,1]){
-    const positions=[],indices=[];
+    const positions=[],indices=[],uv=[];
     roadSamples.forEach((p,i)=>{
-      const a=roadSamples[Math.max(0,i-1)],b=roadSamples[Math.min(130,i+1)];
+      const a=roadSamples[Math.max(0,i-1)],b=roadSamples[Math.min(roadSamples.length-1,i+1)];
       const normal=new THREE.Vector3(-(b.z-a.z),0,b.x-a.x).normalize();
       for(const outer of [false,true]){
-        const v=p.clone().addScaledVector(normal,side*(roadHalfWidth(p)+(outer?4.8:.65)));
-        positions.push(v.x,outer?.017:p.y+.025,v.z);
+        const v=p.clone().addScaledVector(normal,side*(roadHalfWidth(p)+(outer?4.8:.48)));
+        positions.push(v.x,outer?.002:p.y+.022,v.z);
+        uv.push(v.x/5,v.z/5);
       }
-      if(i&&p.x<-12){const j=(i-1)*2;indices.push(j,j+1,j+2,j+1,j+3,j+2);}
+      if(i&&a.x<-12){
+        const j=(i-1)*2;
+        if(side>0)indices.push(j,j+1,j+2,j+1,j+3,j+2);
+        else indices.push(j,j+2,j+1,j+1,j+2,j+3);
+      }
     });
-    const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geometry.setIndex(indices);geometry.computeVertexNormals();
-    const soil=materials.redSoil.clone();soil.side=THREE.DoubleSide;
-    const bank=new THREE.Mesh(geometry,soil);bank.name='Rising lane earth embankment';group.add(bank);
+    const geometry=new THREE.BufferGeometry();
+    geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));
+    geometry.setIndex(indices);geometry.computeVertexNormals();
+    const bank=new THREE.Mesh(geometry,shoulder);
+    bank.name='Rising lane earth embankment';bank.receiveShadow=true;group.add(bank);
   }
-  // 15.19.57: trodden laterite in front of the stage, mottled like the lane shoulders (no grass fringe).
-  const forecourtSoil=materials.redSoil.clone();
-  {const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');let n=77003;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-   x.fillStyle='#96604a';x.fillRect(0,0,256,256);
-   for(let i=0;i<5200;i++){const l=r()>.5;x.fillStyle=l?'rgba(190,138,108,.5)':'rgba(96,62,46,.45)';x.fillRect(r()*256,r()*256,1+r()*2.5,1+r()*2.5);}
-   for(let i=0;i<70;i++){x.fillStyle=r()<.6?`rgba(170,120,90,${.12+r()*.18})`:`rgba(84,58,46,${.10+r()*.16})`;x.fillRect(r()*256,r()*256,10+r()*46,4+r()*16);}
-   const m=new THREE.CanvasTexture(c);m.colorSpace=THREE.SRGBColorSpace;m.wrapS=m.wrapT=THREE.RepeatWrapping;m.repeat.set(3,3);m.anisotropy=4;forecourtSoil.map=m;forecourtSoil.color.set('#c5b8c9');}
+  // 15.19.57: trodden laterite in front of the stage.
   box('Adjacent building laterite forecourt',56.5,.024,-5,7,.046,15,forecourtSoil);K.surface(56.5,-5,7,15,.047);box('Adjacent building laterite forecourt apron',50,.024,-4.32,6.2,.046,6.24,forecourtSoil);
   // 15.19.57 / 15.13.30: below the white moulded plinth the stage stands on dark, rain-streaked concrete.
   {const c=document.createElement('canvas');c.width=256;c.height=128;const x=c.getContext('2d');let n=91813;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
@@ -152,33 +179,47 @@ export function buildLandscape(K, {mobile=false}={}) {
   // and the temple's right edge. It branches off the lake-facing asphalt lane.
   const sideRoadSeed=seed; // New grit must not reshuffle the established grove.
   const sideRoadCurve=new THREE.CatmullRomCurve3([[18,-4.6],[18.2,1],[18.2,8],[17.4,18],[17.2,27],[17.0,34]].map(([x,z])=>new THREE.Vector3(x,.043,z)));
-  const dirtCanvas=document.createElement('canvas');dirtCanvas.width=dirtCanvas.height=256;const dirtContext=dirtCanvas.getContext('2d');
-  dirtContext.fillStyle='#98604a';dirtContext.fillRect(0,0,256,256);
-  for(let i=0;i<15000;i++){
-    const light=random()>.47;dirtContext.fillStyle=light?'#b9846a88':'#6a443577';
-    dirtContext.fillRect(random()*256,random()*256,random()*2+.4,random()*2+.4);
+  const gravel=new THREE.IcosahedronGeometry(1,0);
+  function pebble(name,x,y,z,r,i){
+    // Low angular chips half embedded in the soil, irregular in plan.
+    const q=new THREE.Quaternion().setFromAxisAngle(up,i*2.4);
+    const tint=new THREE.Color().setScalar(.6+.13*(i*7%6));
+    instance(name,gravel,materials.path,[x,y,z],[r,.52*r,r*(.5+(i%5)*.12)],q,tint);
   }
-  const dirtMap=new THREE.CanvasTexture(dirtCanvas);dirtMap.colorSpace=THREE.SRGBColorSpace;dirtMap.wrapS=dirtMap.wrapT=THREE.RepeatWrapping;dirtMap.anisotropy=8;
-  const dirtMaterial=new THREE.MeshStandardMaterial({map:dirtMap,bumpMap:dirtMap,bumpScale:.018,roughness:1});
   const sideRoadSamples=sideRoadCurve.getPoints(100),sidePositions=[],sideUV=[],sideIndices=[];
   sideRoadSamples.forEach((p,i)=>{
     const tangent=sideRoadCurve.getTangent(i/100),normal=new THREE.Vector3(-tangent.z,0,tangent.x);
     const half=1.65+1.0*(1-THREE.MathUtils.smoothstep(p.z,-3,3))+.06*Math.sin(i*1.3);
-    for(const side of [-1,1]){const v=p.clone().addScaledVector(normal,half*side);sidePositions.push(...v.toArray());sideUV.push((side+1)*1.4,p.z*.85);}
-    if(i){const j=(i-1)*2;sideIndices.push(j,j+1,j+2,j+1,j+3,j+2);}
-    if(i%2===0)K.surface(p.x,p.z,half*2,.86,.043);
+    for(const side of [-1.08,-1,1,1.08]){
+      const v=p.clone().addScaledVector(normal,half*side);
+      sidePositions.push(v.x,Math.abs(side)>1?-.004:v.y,v.z);sideUV.push(v.x/5,v.z/5);
+    }
+    if(i)for(let k=0;k<3;k++){
+      const j=(i-1)*4+k;sideIndices.push(j,j+1,j+4,j+1,j+5,j+4);
+    }
+    // The sampled spline runs faster past the rear wall. Extend each support
+    // up to its neighbours rather than leaving short gaps in the bend.
+    if(i%2===0){
+      const length=Math.max(p.z-sideRoadSamples[Math.max(0,i-2)].z,
+        sideRoadSamples[Math.min(i+2,sideRoadSamples.length-1)].z-p.z);
+      K.surface(p.x,p.z,half*2,length+.02,.043);
+    }
     if(i%2===0)for(const side of [-1,1]){
       const v=p.clone().addScaledVector(normal,(half+range(.0,.22))*side);
-      blockBatch('Small gravel along temple side road',materials.path,v.x,.065,v.z,range(.04,.12),range(.02,.06),range(.05,.14));
+      pebble('Small gravel along temple side road',v.x,.002,v.z,range(.022,.063),i+side);
+      random();random(); // retain scatter sequence
     }
   });
   const sideRoadGeometry=new THREE.BufferGeometry();sideRoadGeometry.setAttribute('position',new THREE.Float32BufferAttribute(sidePositions,3));sideRoadGeometry.setAttribute('uv',new THREE.Float32BufferAttribute(sideUV,2));sideRoadGeometry.setIndex(sideIndices);sideRoadGeometry.computeVertexNormals();
-  const sideRoadMesh=new THREE.Mesh(sideRoadGeometry,dirtMaterial);sideRoadMesh.name='Dirt road between house and temple';sideRoadMesh.receiveShadow=true;group.add(sideRoadMesh);
+  const sideRoadMesh=new THREE.Mesh(sideRoadGeometry,shoulder);sideRoadMesh.name='Dirt road between house and temple';sideRoadMesh.receiveShadow=true;group.add(sideRoadMesh);
   seed=sideRoadSeed;
   for (let i = 0; i < 70; i++) {
-    const p=roadSamples[Math.floor(range(3,128))],x=p.x,z=p.z+(random()<.5?-1:1)*range(roadHalfWidth(p)+.1,roadHalfWidth(p)+.65);
-    // Dull grey-brown lumps, not bright tan tiles (the tint is by index so no extra random draw shifts later seeds).
-    blockBatch('loose shoulder stones', materials.path, x, roadRise(x)+.042, z, range(.12, .43), .05, range(.1, .3), new THREE.Color().setScalar(.5+.035*((i*7)%5)));
+    const index=Math.floor(range(3,128)),p=roadSamples[index];
+    const dir=roadSamples[index+1].clone().sub(roadSamples[index-1]);
+    const offset=(random()<.5?-1:1)*range(roadHalfWidth(p)+.07,roadHalfWidth(p)+.46);
+    const v=p.clone().addScaledVector(new THREE.Vector3(-dir.z,0,dir.x).normalize(),offset);
+    const r=range(.021,.068);random();
+    pebble('loose shoulder stones',v.x,p.y+.026,v.z,r,i);
   }
 
   // Upper footpaths form a complete loop. The southern path connects to lane.
@@ -188,21 +229,18 @@ export function buildLandscape(K, {mobile=false}={}) {
     [-20.1, -8.1, 2.2, 2.1], [51.5, -8.1, 2.2, 2.1],
   ];
   // 14.28.19 / 14.58.02: the house-side strip is worn grass over laterite, not paving.
-  const verge=materials.turf.clone();verge.color.set('#ffffff');
-  if(typeof document!=='undefined'){
-    const c=document.createElement('canvas');c.width=512;c.height=64;const x=c.getContext('2d');
-    x.fillStyle='#5d7a3c';x.fillRect(0,0,512,64);
-    for(let i=0;i<900;i++){const g=random();x.fillStyle=g<.18?`rgba(150,88,58,${.35+random()*.5})`:g<.6?`rgba(112,138,68,${.3+random()*.5})`:`rgba(58,84,40,${.3+random()*.5})`;x.fillRect(random()*512,random()*64,2+random()*(g<.18?26:9),2+random()*(g<.18?9:5));}
-    // Repaint (the loop above still runs so later seeded placement is unchanged):
-    // fine mown-grass speckle with soft worn laterite patches.
-    c.width=1024;c.height=128;let n=60221;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-    x.fillStyle='#627f3e';x.fillRect(0,0,1024,128);
-    const soft=(px,py,rx,ry,rgb,a)=>{for(const dx of [-1024,0,1024])for(const dy of [-128,0,128]){x.save();x.translate(px+dx,py+dy);x.scale(rx,ry);const g=x.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,`rgba(${rgb},${a})`);g.addColorStop(.6,`rgba(${rgb},${a*.6})`);g.addColorStop(1,`rgba(${rgb},0)`);x.fillStyle=g;x.beginPath();x.arc(0,0,1,0,7);x.fill();x.restore();}};
-    for(let i=0;i<60;i++)soft(r()*1024,r()*128,20+r()*60,10+r()*30,r()<.5?'120,146,70':'70,96,46',.35+r()*.3);
-    for(let i=0;i<22;i++)soft(r()*1024,r()*128,12+r()*50,8+r()*22,'150,98,70',.45+r()*.35);
-    for(let i=0;i<14000;i++){const v=r();x.fillStyle=v<.35?'rgba(140,166,88,.7)':v<.7?'rgba(66,92,44,.6)':v<.93?'rgba(96,124,58,.7)':'rgba(170,120,90,.5)';x.fillRect(r()*1024,r()*128,1,1+r()*3);}
-    verge.map=new THREE.CanvasTexture(c);verge.map.colorSpace=THREE.SRGBColorSpace;verge.map.wrapS=verge.map.wrapT=THREE.RepeatWrapping;verge.map.repeat.set(.12,.9);verge.map.anisotropy=4;
-  }
+  // Replay the original turf scatter so improving the texture does not move
+  // photographed trees. Anchor worn patches in metres across adjoining boxes.
+  for(let i=0;i<900*6;i++)random();
+  const verge=materials.turf.clone();
+  verge.color.set('#ffffff');verge.userData.worldAnchored=true;
+  verge.map=K.weatheredMap(60221,(u,v,n,g)=>{
+    const grain=n(106,78)+n(245,156)*.66+g;
+    const worn=smooth(n(6)+.69*n(14)+.4*n(36)+.24*grain,.36,1.50);
+    const y=93+10*n(5,4)+7*n(34)+11*grain+7*g;
+    return [y+39*worn,y+20-27*worn,y-36+12*worn];
+  });
+  verge.map.repeat.set(.42,.42);
   for (const [i, p] of paths.entries()) {
     if(i===0){
       // The old full-width strip covered the water-facing stairs at ground level.
@@ -243,9 +281,11 @@ export function buildLandscape(K, {mobile=false}={}) {
   // path's width from the hall with the Vipra Bhavana sign (15.30.09), and the near
   // bank about 4 m from the lane's centre line.
   const lake = { x: 22.2, z: -23, w: 54.4, d: 28 };
-  box('tank basin floor', lake.x, -3.08, lake.z, lake.w, .18, lake.d, materials.wetStone);
+  const tankFooting=-3;
+  box('tank basin floor', lake.x, tankFooting-.08, lake.z, lake.w, .18, lake.d, materials.wetStone);
   K.blocker(lake.x, lake.z, lake.w-3.5, lake.d-3.5, -8, -1.95);
-  function ringCourse(inset, thickness, top, height, name, mat, farTop = top) {
+  function ringCourse(inset, thickness, top, name, mat, farTop = top) {
+    const height=top-tankFooting;
     const w = lake.w - 2 * inset, d = lake.d - 2 * inset;
     // Leave real notches through every course for the side-bank descents.
     for(const [a,b] of [[lake.z-d/2,-23.5],[-20.8,lake.z+d/2]])
@@ -262,32 +302,38 @@ export function buildLandscape(K, {mobile=false}={}) {
       box(`${name} near`,(a+b)/2,top-height/2,lake.z+d/2-thickness/2,b-a,height,thickness,mat);
     for(const [a,b] of [[lake.x-w/2+thickness,-3.5],[-1.1,12.10],[14.40,32.9],[35.1,lake.x+w/2-thickness]])
       if(b>a)
-      box(`${name} far`,(a+b)/2,farTop-(height+farTop-top)/2,lake.z-d/2+thickness/2,b-a,height+farTop-top,thickness,mat);
+      box(`${name} far`,(a+b)/2,(farTop+tankFooting)/2,lake.z-d/2+thickness/2,b-a,farTop-tankFooting,thickness,mat);
   }
-  // 14.57.50 / 14.58.26: the tank masonry is dark brown-grey laterite blotched
-  // with black mould and green moss, brightest along the dry upper edges.
-  const tankWall=materials.basalt.clone();tankWall.name='tank stone'; // named: the game tints these by name (unreal/scripts/materials.py GAME_TINT)
-  if(typeof document!=='undefined'){
-    const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');let n=77003;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-    x.fillStyle='#7d757c';x.fillRect(0,0,256,256); // 15.23.35 / 15.30.09: grey-mauve weathered stone (82,71,79), not olive
-    const blob=(px,py,rx,ry,rgb,a)=>{for(const dx of [-256,0,256])for(const dy of [-256,0,256]){x.save();x.translate(px+dx,py+dy);x.scale(rx,ry);const g=x.createRadialGradient(0,0,0,0,0,1);g.addColorStop(0,`rgba(${rgb},${a})`);g.addColorStop(1,`rgba(${rgb},0)`);x.fillStyle=g;x.beginPath();x.arc(0,0,1,0,7);x.fill();x.restore();}};
-    for(let i=0;i<34;i++)blob(r()*256,r()*256,14+r()*40,10+r()*30,'28,30,24',.35+r()*.35);
-    for(let i=0;i<22;i++)blob(r()*256,r()*256,8+r()*26,6+r()*16,'80,90,62',.3+r()*.35);
-    for(let i=0;i<14;i++)blob(r()*256,r()*256,10+r()*30,6+r()*18,'128,122,106',.25+r()*.3);
-    for(let i=0;i<70;i++){const px=r()*256,py=r()*256,h=16+r()*50;x.fillStyle=`rgba(24,26,20,${.12+r()*.2})`;x.fillRect(px,py,1+r()*3,h);}
-    for(let i=0;i<900;i++){x.fillStyle=r()<.5?'rgba(150,140,120,.18)':'rgba(20,22,18,.22)';x.fillRect(r()*256,r()*256,1+r()*2,1+r()*2);}
-    tankWall.map=new THREE.CanvasTexture(c);tankWall.map.colorSpace=THREE.SRGBColorSpace;tankWall.map.wrapS=tankWall.map.wrapT=THREE.RepeatWrapping;tankWall.map.repeat.set(.55,.55);tankWall.color.set('#ffffff');K.worldMap(tankWall,.275);
+  // 15.23.35 / 15.30.09: muted grey-brown laterite, with darker damp
+  // patches and fine mineral streaks. Keep a continuous scale around corners
+  // and across instanced rails, stair risers and the long retaining courses.
+  function bankFinish(name,scale,map){
+    map.repeat.set(2*scale,2*scale);
+    const m=new THREE.MeshStandardMaterial({map,roughness:.96});
+    m.name=name;m.userData.worldAnchored=true;
+    return K.worldMap(m,scale);
   }
+  const tankWall=bankFinish('tank stone',.23,K.weatheredMap(77003,(u,v,n,grit)=>{
+    const grain=n(100)+.65*n(251),patch=n(7,9)+.64*n(17)+.46*n(39)+.25*grain;
+    const streak=n(47,5)+.5*n(112,13);
+    const stain=smooth(patch+.38*streak,-.14,1.16);
+    // Subtle chipped seams in the coursing disappear under the wettest patches.
+    const row=v*12+.021*grain+.022*n(16,7),col=u*6+(Math.floor(row)%2)*.5+.017*grain;
+    const joint=Math.min(Math.abs(row-Math.round(row)),2*Math.abs(col-Math.round(col)));
+    const shade=98-34*stain-5*streak+grain*9+grit*18
+                -(1-smooth(joint,0,.055))*(22-11*stain);
+    return [shade+1-7*stain,shade-5+2*stain,shade-4-7*stain];
+  }));
   // 14.57.50 / 14.58.26 / 15.21.56 / 15.22.00: the far bank rises in three tall tiers
   // to a ledge, then a wall to ground level behind it. The user confirmed the
   // water at -2.1 m: keep bank elevations and expose the full retaining height.
   const FAR_LEDGE=.28,FAR_TOP=1.38;
-  ringCourse(0, .52, -.08, 2.52, 'upper dark stone retaining course', tankWall, FAR_LEDGE);
-  ringCourse(.50, .45, -.60, 2.0, 'middle worn stone tread', tankWall, -.35);
+  ringCourse(0, .52, -.08, 'upper dark stone retaining course', tankWall, FAR_LEDGE);
+  ringCourse(.50, .45, -.60, 'middle worn stone tread', tankWall, -.35);
   // Photo review: the lowest courses are the same weathered stone as the wall, greened with moss.
-  const mossWall=tankWall.clone();mossWall.name='tank mossy stone';mossWall.color.set('#b3b0a2');K.worldMap(mossWall,.275); // 15.23.35: grey-brown stone; the green comes from the water's reflection
-  ringCourse(.93, .48, -1.15, 1.45, 'low mossy stone tread', mossWall, -.98);
-  ringCourse(1.39, .36, -1.70, .90, 'submerged tank course', mossWall, -1.61);
+  const mossWall=tankWall.clone();mossWall.name='tank mossy stone';mossWall.color.set('#c1bcae');K.worldMap(mossWall,.23); // 15.23.35: grey-brown stone; the green comes from the water's reflection
+  ringCourse(.93, .48, -1.15, 'low mossy stone tread', mossWall, -.98);
+  ringCourse(1.39, .36, -1.70, 'submerged tank course', mossWall, -1.61);
   for(const [a,b] of [[-4.6,16.4],[29.6,48.8]])K.surface((a+b)/2,-9.73,b-a,.40,-.60);
   for(const [a,b] of [[-4.6,-3.5],[-1.1,12.10],[14.40,32.9],[35.1,48.8]])K.surface((a+b)/2,-36.27,b-a,.40,-.35);
   for(const [a,b] of [[-36.25,-25.15],[-17.85,-9.75]])K.surface(-4.67,(a+b)/2,.40,b-a,-.60);
@@ -312,19 +358,23 @@ export function buildLandscape(K, {mobile=false}={}) {
 
   // 14.58.02: substantial whitewashed stone piers and dark masonry rails,
   // with the house-facing run and temple-side access identified separately.
-  function agedBoundaryMaterial(base,whitewash=false){
-    const c=document.createElement('canvas');c.width=c.height=256;const ctx=c.getContext('2d');ctx.fillStyle=base;ctx.fillRect(0,0,256,256);
-    let n=271;const noise=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-    for(let i=0;i<2200;i++){
-      const x=noise()*256,y=noise()*256;ctx.fillStyle=whitewash?`rgba(41,49,39,${.02+noise()*.10})`:`rgba(160,163,137,${.02+noise()*.21})`;
-      ctx.fillRect(x,y,1+noise()*13,2+noise()*19);
-    }
-    for(let i=0;i<160;i++){ctx.fillStyle=`rgba(46,64,31,${.08+noise()*.19})`;ctx.fillRect(noise()*256,165+noise()*91,1+noise()*9,2+noise()*28);}
-    const map=new THREE.CanvasTexture(c);map.colorSpace=THREE.SRGBColorSpace;
-    map.wrapS=map.wrapT=THREE.RepeatWrapping;
-    return K.worldMap(new THREE.MeshStandardMaterial({map,roughness:1}),.45);
+  function agedBoundaryMaterial(whitewash){
+    const map=K.weatheredMap(whitewash?721:271,(u,v,n,grit)=>{
+      const pores=n(68)+.58*n(173),runoff=n(23,4)+.48*n(91,13);
+      const patch=n(5)+.76*n(12)+.45*n(29)+.38*runoff+.25*pores;
+      const dark=smooth(patch,-.42,1.15);
+      if(whitewash){
+        const flake=smooth(patch+.24*grit,.97,1.43);
+        const y=221-39*dark-82*flake+5*pores+10*grit;
+        return [y+1,y+2,y-5-4*dark];
+      }
+      const lichen=smooth(-patch-.37*pores,1,1.48);
+      const y=84-31*dark+43*lichen+7*pores+14*grit;
+      return [y+3-8*dark,y+1,y-3-8*dark-10*lichen];
+    });
+    return bankFinish(whitewash?'weathered limewash':'weathered parapet stone',.39,map);
   }
-  const fenceStone=agedBoundaryMaterial('#454a41'),fenceWhite=agedBoundaryMaterial('#dbdcd1',true);
+  const fenceStone=agedBoundaryMaterial(false),fenceWhite=agedBoundaryMaterial(true);
   function railRun(x1,z1,x2,z2,name){
     const length=Math.hypot(x2-x1,z2-z1),n=Math.max(1,Math.ceil(length/3.7));
     const horizontal=Math.abs(x2-x1)>Math.abs(z2-z1);
@@ -355,13 +405,61 @@ export function buildLandscape(K, {mobile=false}={}) {
   // 15.30.02: a grass verge about 2.4 m wide lies between the lake wall and the lane.
   box('House bank grass verge to the water rail',3.65,-.045,-8.65,17.4,.12,2.4,verge);
   K.surface(3.65,-8.65,17.4,2.4,.015);
-  // 14.41.43: a laterite water trough stands on the verge just east of the corner pier.
-  box('Verge laterite water trough',-4.2,.25,-8.6,1.8,.5,.6,new THREE.MeshStandardMaterial({color:'#8d897e',roughness:1}),true); // house-front-left.jpg: grey cement, not a brown box
-  box('Verge trough dark water',-4.2,.46,-8.6,1.6,.02,.4,new THREE.MeshStandardMaterial({color:'#2c3a2c',roughness:.3}));
+  // 14.41.43 and house-front-left.jpg: a single weathered cement basin with
+  // a thin rim and a visible water line below it.
+  {
+    const x=-4.2,z=-8.6;
+    const cement=bankFinish('verge weathered cement',.61,K.weatheredMap(143,(_u,_v,noise,grit)=>{
+      const damp=smooth(noise(9,17)+.46*noise(33,10),-.30,.91);
+      const shade=116-31*damp+8*noise(52)+18*grit;
+      return [shade+2,shade,shade-6-6*damp];
+    }));
+    const outline=new THREE.Shape();
+    outline.moveTo(-.885,-.285);
+    outline.lineTo(.885,-.285);outline.lineTo(.885,.285);outline.lineTo(-.885,.285);outline.closePath();
+    const opening=new THREE.Path();
+    opening.moveTo(-.805,-.22);
+    opening.lineTo(-.805,.22);opening.lineTo(.805,.22);opening.lineTo(.805,-.22);opening.closePath();
+    outline.holes.push(opening);
+    const geometry=new THREE.ExtrudeGeometry(outline,{depth:.47,bevelEnabled:true,bevelThickness:.015,bevelSize:.015,bevelSegments:1});
+    const rim=new THREE.Mesh(geometry,cement);
+    rim.name='Verge laterite water trough rim';
+    rim.rotation.x=-Math.PI/2;
+    rim.position.set(x,.015,z);
+    rim.castShadow=rim.receiveShadow=true;
+    group.add(rim);
+    box('Verge trough floor',x,.06,z,1.77,.12,.57,cement);
+    // The small environment texture gives the water a sky sheen without a second live reflection pass.
+    const canvas=document.createElement('canvas');
+    canvas.width=64;canvas.height=32;
+    const ctx=canvas.getContext('2d');
+    const sky=ctx.createLinearGradient(0,0,0,32);
+    sky.addColorStop(0,'#edf0ee');sky.addColorStop(.26,'#c9d3d3');
+    sky.addColorStop(.45,'#879896');sky.addColorStop(.58,'#44594c');sky.addColorStop(1,'#423a30');
+    ctx.fillStyle=sky;ctx.fillRect(0,0,64,32);
+    const reflection=new THREE.CanvasTexture(canvas);
+    reflection.colorSpace=THREE.SRGBColorSpace;
+    reflection.mapping=THREE.EquirectangularReflectionMapping;
+    const surface=new THREE.PlaneGeometry(1.61,.44,32,8);
+    const points=surface.attributes.position;
+    for(let i=0;i<points.count;i++){
+      const x=points.getX(i),y=points.getY(i);
+      points.setZ(i,.00064*Math.sin(39*x+19*y+.45*Math.cos(32*y))*Math.sin(27*y-16*x));
+    }
+    surface.computeVertexNormals();
+    const water=new THREE.Mesh(surface,
+      new THREE.MeshStandardMaterial({color:'#565f53',roughness:.17,metalness:.47,envMap:reflection,envMapIntensity:.82}));
+    water.name='Verge trough inset water';
+    water.rotation.x=-Math.PI/2;
+    water.position.set(x,.425,z);
+    water.receiveShadow=true;
+    group.add(water);
+    K.blocker(x,z,1.8,.6,0,.5);
+  }
   // 15.30.02 / 14.58.02 / 14.58.05: a small yellow notice on a banded pole beside the bathing gate (it stood 2 m further west, large, in front of two photo viewpoints).
   for(let k=0;k<5;k++)K.cylinder(group,'Lake gate notice banded pole',11.6,.13+k*.26,-9.65,.025,.025,.26,new THREE.MeshStandardMaterial({color:k%2?'#222222':'#e0b020',roughness:.8}),8);
   box('Lake gate yellow notice board',11.6,1.48,-9.65,.03,.36,.30,new THREE.MeshStandardMaterial({color:'#d9b545',roughness:.85}));
-  box('House bank masonry below the verge',3.65,-1.35,-9.6,17.4,2.50,1.2,fenceStone);
+  box('House bank masonry below the verge',3.65,tankFooting/2,-9.605,17.4,-tankFooting,1.19,fenceStone);
   for(const [x,z] of [[-4.95,waterRailZ],[-1.49,waterRailZ],[1.97,waterRailZ],[5.43,waterRailZ],[8.89,waterRailZ],[12.35,waterRailZ],[12.35,houseBankZ]]){
     // Stubby dark posts with flat caps, a little taller than the wall.
     box('Tank roadside substantial stone pier',x,.44,z,.36,.88,.36,fenceStone,true);
@@ -373,25 +471,26 @@ export function buildLandscape(K, {mobile=false}={}) {
   // and ledge cracks. Independent placement keeps the surrounding grove stable.
   const creviceLeaf=new THREE.BufferGeometry();
   creviceLeaf.setAttribute('position',new THREE.Float32BufferAttribute([
-    0,0,0, -.42,.42,0, 0,.48,.13,
-    -.42,.42,0, 0,1,0, 0,.48,.13,
-    0,1,0, .42,.42,0, 0,.48,.13,
-    .42,.42,0, 0,0,0, 0,.48,.13],3));
+    0,0,0, -.20,.47,0, 0,.48,.10,
+    -.20,.47,0, 0,1,0, 0,.48,.10,
+    0,1,0, .20,.47,0, 0,.48,.10,
+    .20,.47,0, 0,0,0, 0,.48,.10],3));
   creviceLeaf.computeVertexNormals();
-  const creviceGreen=new THREE.MeshStandardMaterial({color:'#7a9453',roughness:.94,side:THREE.DoubleSide});
-  for(let plant=0;plant<17;plant++){
+  const creviceGreen=new THREE.MeshStandardMaterial({color:'#687b4b',roughness:.94,side:THREE.DoubleSide});
+  for(let plant=0;plant<15;plant++){
     const x=-4.5+plant*1.12+Math.sin(plant*3.7)*.23;
-    const base=plant%4===0?-.5:.29+(plant%3)*.14;
-    const z=plant%4===0?-10.4:-10.21;
-    for(let shoot=0;shoot<3;shoot++){
-      const dx=Math.sin(plant*2.1+shoot*2.4)*.23;
-      const height=.22+((plant*3+shoot*5)%7)*.035;
-      segment('Lake railing crevice stems',materials.green,[x,base,z],[x+dx,base+height,z-.09],.004);
+    const onTier=plant%4===0;
+    const base=onTier?-.60:.55;
+    const z=onTier?-10.4:-10.19;
+    for(let shoot=0;shoot<2;shoot++){
+      const dx=Math.sin(plant*2.1+shoot*2.4)*.13;
+      const height=.15+((plant*3+shoot*5)%7)*.021;
+      segment('Lake railing crevice stems',materials.green,[x,base,z],[x+dx,base+height,z-.07],.003);
       for(let pair=0;pair<3;pair++)for(const side of [-1,1]){
         const t=.27+pair*.23,angle=side*(.7+pair*.10);
         const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.35,plant*.83+shoot,angle));
         instance('Lake railing pointed crevice leaves',creviceLeaf,creviceGreen,
-          [x+dx*t,base+height*t,z-.09*t],[.12,.12+pair*.02,.12],q);
+          [x+dx*t,base+height*t,z-.07*t],[.073,.068+pair*.012,.072],q);
       }
     }
   }
@@ -576,14 +675,19 @@ export function buildLandscape(K, {mobile=false}={}) {
   for(const [a,b] of [[-5.05,-3.5],[-1.1,9.0],[9.7,16.8],[17.5,31.4],[36.6,50.05]])
     box('Opposite bank low sloped coping',(a+b)/2,1.62,-37.72,b-a,.4,.36,tankWall);
 
-  function steps(name, x, z, w, d, axis, low, high, count, mat = materials.basalt) {
+  function lakeLanding(name,x,z,w,d,top=-1.55,mat=mossWall) {
+    box(name,x,(top+tankFooting)/2,z,w,top-tankFooting,d,mat);
+    K.surface(x,z,w,d,top);
+  }
+  function steps(name, x, z, w, d, axis, low, high, count, mat = tankWall) {
+    // Shoreline stairs bear on the basin. A shallow footing here leaves
+    // daylight between the lowest riser and its reflection at y = -2.10.
+    const footing=low<0?tankFooting:low-.15;
     const alongX = axis.endsWith('x'), positive = !axis.startsWith('-');
     for (let i = 0; i < count; i++) {
       const t = (i + .5) / count, rise = low + (high - low) * (i + 1) / count;
       const offset = (positive ? t - .5 : .5 - t) * (alongX ? w : d);
-      // These are solid masonry flights, not floating slabs. Extend each
-      // tread to the shared footing so oblique lake views cannot see gaps.
-      const footing=low-.15,stepHeight=rise-footing;
+      const stepHeight=rise-footing;
       box(`${name} tread ${i + 1}`, x + (alongX ? offset : 0), footing+stepHeight/2, z + (alongX ? 0 : offset),
         alongX ? w / count+.008 : w, stepHeight, alongX ? d : d / count+.008, mat);
     }
@@ -602,38 +706,35 @@ export function buildLandscape(K, {mobile=false}={}) {
     const nx=axis==='x'?[17.0,17.5]:[9.0,9.7];
     box('Opposite bank flight top parapet notch',(nx[0]+nx[1])/2,FAR_TOP/2+.002,-37.97,nx[1]-nx[0],FAR_TOP+.004,.87,materials.path);K.surface((nx[0]+nx[1])/2,-37.97,nx[1]-nx[0],.87,FAR_TOP);
   }
-  box('Opposite bank central flight landing',13.25,FAR_LEDGE-.2,flightZ,.72,.4,flightD,materials.basalt);K.surface(13.25,flightZ,.72,flightD,FAR_LEDGE);
+  box('Opposite bank central flight landing',13.25,FAR_LEDGE-.2,flightZ,.72,.4,flightD,tankWall);K.surface(13.25,flightZ,.72,flightD,FAR_LEDGE);
   box('Opposite bank central tall pilaster',13.25,.66,-37.515,.30,1.52,.035,fenceWhite);
   steps('Opposite bank short flight to the water ledge',13.25,-35.90,2.30,2.20,'-z',-1.55,FAR_LEDGE,11);
-  box('Opposite bank central stair lower landing',13.25,-1.61,-34.63,2.30,.12,.34,materials.wetStone);K.surface(13.25,-34.63,2.30,.34,-1.55);
+  lakeLanding('Opposite bank central stair lower landing',13.25,-34.63,2.30,.34);
   // Two opposed flights in 15.28.13: down from the rotated gate and up
   // to the long arcade, joined by the exposed low ledge beside the water.
   steps('near bank bathing steps',17.75,bathingGateZ,2.7,2.1,'-x',-1.55,.055,9);
   // The terrain slab overhangs the bathing recess by 0.4 m and showed as a red shelf over the steps and walkway;
   // a stone coping course wraps that edge (x 16.4..29.6).
   box('Bathing recess stone coping course',23.0,-.2325,-8.81,13.2,.475,.42,tankWall);
-  box('near bank lower landing',19.25,-1.61,bathingGateZ,.4,.12,2.1,materials.wetStone);
-  K.surface(19.25,bathingGateZ,.4,2.1,-1.55);
-  box('Temple bank lower connecting walkway',23.44,-1.63,bathingGateZ,8.78,.16,2.1,materials.wetStone);
-  K.surface(23.44,bathingGateZ,8.78,2.1,-1.55);
+  // A single uninterrupted stone ledge spans both stair feet.
+  lakeLanding('Temple bank lower connecting walkway',23.44,bathingGateZ,8.78,2.1);
   // Lowering the ledge exposes the bank behind it. Close that retaining face
   // down to the footing instead of leaving a bright gap under the road slab.
   box('Bathing ledge rear retaining wall',23,-1.025,-8.58,13.2,2.15,.18,tankWall,true);
   steps('Bathing arcade approach stair',28.55,bathingGateZ,2.1,2.1,'x',-1.55,.065,9);
-  box('Bathing arcade stair top landing',29.7325,-.003,bathingGateZ,.685,.14,2.1,materials.basalt);
+  box('Bathing arcade stair top landing',29.7325,-.003,bathingGateZ,.685,.14,2.1,tankWall);
   K.surface(29.80,bathingGateZ,.55,2.1,.065);
   steps('east bank steps', 49.16, -22.15, 2.3, 2.45, 'x', -1.55, .055, 9);
   box('east bank stair threshold',50.35,-.005,-22.15,.20,.12,2.45,materials.basalt);K.surface(50.35,-22.15,.20,2.45,.055);
-  box('east bank lower landing', 47.65, -1.61, -22.15, .78, .12, 2.45, materials.wetStone);
-  K.surface(47.65, -22.15, .78, 2.45, -1.55);
+  lakeLanding('east bank lower landing',47.65,-22.15,.78,2.45);
   // 15.22.00 (frontal) / 15.23.38 / 15.21.56: not one flight through the parapet but two narrow
   // flights of about seven risers along the bank's face, descending toward each other to a
   // shared landing two tiers down, the bank wall and a white pilaster between them.
   steps('west bank south flight',-4.55,-23.25,.9,1.9,'-z',-1.15,.055,7,tankWall);
   steps('west bank north flight',-4.55,-19.75,.9,1.9,'z',-1.15,.055,7,tankWall);
-  box('west bank stair landing',-4.55,-1.875,-21.5,.9,1.45,1.6,tankWall);K.surface(-4.55,-21.5,.9,1.6,-1.15);
-  box('west bank stair landing',-3.65,-1.875,-21.5,.9,1.45,5.4,tankWall);K.surface(-3.65,-21.5,.9,5.4,-1.15); // the broad tier the flights come down to
-  box('west bank lower landing',-2.35,-2.05,-21.5,1.7,1.10,1.3,mossWall);K.surface(-2.35,-21.5,1.7,1.3,-1.50);
+  lakeLanding('west bank stair landing',-4.55,-21.5,.9,1.6,-1.15,tankWall);
+  lakeLanding('west bank stair landing',-3.65,-21.5,.9,5.4,-1.15,tankWall);
+  lakeLanding('west bank lower landing',-2.35,-21.5,1.7,1.3,-1.50,mossWall);
   box('west bank wall behind the flights',-4.99,-.65,-21.5,.04,1.40,5.4,tankWall); // closes the bank behind the treads and the landing
   box('west bank stair white pilaster',-4.97,-.10,-21.5,.07,2.10,.16,fenceWhite);
   for(const zc of [-24.675,-18.325]){
@@ -643,8 +744,7 @@ export function buildLandscape(K, {mobile=false}={}) {
   // The old stair's notch in the bank-top ground strip (cut in main.js) is closed again.
   box('west bank ground behind the parapet',-5.175,-.22,-24,.35,.44,2.4,K.M.earth);K.surface(-5.175,-24,.35,2.4,0);
   steps('far bank corner steps', -2.3, -36.60, 2.25, 3.60, '-z', -1.55, FAR_TOP, 16);
-  box('far bank lower landing', -2.3, -1.61, -34.43, 2.25, .12, .76, materials.wetStone);
-  K.surface(-2.3, -34.43, 2.25, .76, -1.55);
+  lakeLanding('far bank lower landing',-2.3,-34.43,2.25,.76);
 
   // Capture the pavilion and its navigation surfaces so its original detail can
   // be placed on the confirmed near bank, left in the first panorama frame.
@@ -697,7 +797,8 @@ export function buildLandscape(K, {mobile=false}={}) {
     for(let i=0;i<2600;i++){x.fillStyle=r()<.5?'rgba(255,250,240,.10)':'rgba(20,18,16,.14)';x.fillRect(r()*256,r()*256,1+r()*1.5,1+r()*1.5);}
     const m=new THREE.CanvasTexture(c);m.colorSpace=THREE.SRGBColorSpace;m.wrapS=m.wrapT=THREE.RepeatWrapping;m.repeat.set(rx,ry);m.anisotropy=4;return m;};
   // 15.20.13 / 15.13.26 / 15.22.33: the worn footpaths are trodden laterite, patchy with dust, damp and grass, not one flat salmon.
-  const lateritePath=new THREE.MeshStandardMaterial({map:stainMap(81233,'#8e604b',[[26,'170,124,98',.45,8,30],[26,'104,64,48',.5,6,26],[14,'98,108,60',.35,4,12]]),roughness:1});lateritePath.name='worn laterite footpath';
+  const lateritePath=forecourtSoil.clone();lateritePath.name='worn laterite footpath';
+  lateritePath.color.set('#eee9dc');
   // 15.11.58: the arcade floor and the gate landing are worn concrete, patchy, not one flat tan.
   {const wornFloor=new THREE.MeshStandardMaterial({map:stainMap(60411,'#978e7f',[[14,'182,174,160',.45,16,50],[16,'112,102,90',.4,10,36],[8,'128,96,78',.3,8,24]]),roughness:1});wornFloor.name='worn concrete floor';
    for(const o of group.children)if(o.name==='Bathing arcade raised floor slab'||o.name==='Bathing gate approach landing')o.material=wornFloor;}
@@ -795,7 +896,7 @@ export function buildLandscape(K, {mobile=false}={}) {
     if(r.axis)r.axis=({'x':'z','-x':'-z','z':'-x','-z':'x'})[r.axis];
   }
   steps('pavilion bank entry',34,-37.25,2.0,3.1,'-z',-1.27,FAR_TOP,15);
-  box('pavilion entry lower landing',34,-1.33,-35.62,2,.12,.24,materials.basalt);K.surface(34,-35.62,2,.24,-1.27);
+  lakeLanding('pavilion entry lower landing',34,-35.62,2,.24,-1.27,tankWall);
 
 
   // Ground cover uses irregular silhouettes, avoiding architectural/circulation areas.
@@ -861,12 +962,18 @@ export function buildLandscape(K, {mobile=false}={}) {
   box('west overgrown boundary wall', -24.1, .31, -26.5, .46, .62, 34, materials.basalt, true);
   box('east garden low boundary', 59.5, .22, 26, .42, .44, 41, materials.basalt, true);
 
+  // A coordinate hash varies the foliage without shifting the scene's random sequence.
+  function plantNoise(x, z) {
+    const noise = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
+    return noise - Math.floor(noise);
+  }
+
   // A frond has a curved rachis and individually tapered, folded leaflets.
   // Geometry is shared by every coconut and areca crown; no billboard palms.
   function palmFrondGeometry() {
     const positions = [], colors = [], indices = [];
-    const greenA = new THREE.Color('#4c773f'), greenB = new THREE.Color('#759b4d'), stem = new THREE.Color('#89985b');
-    const point = t => new THREE.Vector3(5.25 * t, 1.22 * Math.sin(t * Math.PI) - 1.45 * t * t, 0);
+    const greenA = new THREE.Color('#456544'), greenB = new THREE.Color('#829054'), stem = new THREE.Color('#83875a');
+    const point = t => new THREE.Vector3(5.25 * t, 1.12 * Math.sin(t * Math.PI) - 1.72 * t * t, .22 * t * t);
     function vertex(v, color) { positions.push(v.x, v.y, v.z); colors.push(color.r, color.g, color.b); return positions.length / 3 - 1; }
     const stemSegments=mobile?10:15,stemSides=mobile?3:5,leafSegments=mobile?2:3;
     for (let i = 0; i <= stemSegments; i++) {
@@ -878,12 +985,12 @@ export function buildLandscape(K, {mobile=false}={}) {
       }
     }
     for (let i = 0; i < 21; i++) for (const side of [-1, 1]) {
-      const t = .085 + i / 21 * .89, p = point(t);
-      const length = (.32 + 1.25 * Math.sin(Math.PI * t) ** .72) * (side < 0 ? .98 : 1.04);
-      const base = positions.length / 3, shade = greenA.clone().lerp(greenB, (i % 5) / 5);
+      const t = .085 + (i + .35 * plantNoise(i, side)) / 21 * .89, p = point(t);
+      const length = (.27 + 1.17 * Math.sin(Math.PI * t) ** .63) * (.84 + .32 * plantNoise(side, i));
+      const base = positions.length / 3, shade = greenA.clone().lerp(greenB, .15 + .7 * plantNoise(i + 7, side));
       for (let j = 0; j <= leafSegments; j++) {
-        const s = j / leafSegments, width = .115 * Math.sin(Math.PI * s) + .016 * (1 - s);
-        const center = p.clone().add(new THREE.Vector3(length * .53 * s, -.27 * length * s - .35 * s * s, side * length * s));
+        const s = j / leafSegments, width = .107 * Math.sin(Math.PI * s) + .016 * (1 - s);
+        const center = p.clone().add(new THREE.Vector3(length * .70 * s, -.23 * length * s - .53 * s * s, side * length * s));
         for (const edge of [-1, 0, 1]) vertex(center.clone().add(new THREE.Vector3(width * edge, edge === 0 ? .033 * Math.sin(Math.PI * s) : 0, -side * width * .4 * edge)), shade.clone().multiplyScalar(1 - s * .19));
       }
       for (let j = 0; j < leafSegments; j++) for (let k = 0; k < 2; k++) {
@@ -904,17 +1011,28 @@ export function buildLandscape(K, {mobile=false}={}) {
     for(const [a,b,c,d] of [[-18,-6,-70,-49],[-1,16.5,-61,-50],[20,30,-68,-57],[31,46,-68,-54]])if(x>a&&x<b&&z>c&&z<d)return c-3.2;
     return z;
   }
+  const coconutBark=new THREE.MeshStandardMaterial({
+    map:stainMap(21551,'#625b54',[[65,'156,144,128',.44,3,16],[53,'53,49,43',.46,4,17],[24,'135,135,119',.55,2,8]],1,1),
+    roughness:1,
+  });
+  const broadleafBark=new THREE.MeshStandardMaterial({
+    map:stainMap(21565,'#5e594b',[[55,'123,118,99',.38,5,19],[46,'53,48,40',.40,4,17]],1,1),
+    roughness:1,
+  });
   // Areca stems read mid grey-green against the forest, not as pale poles.
   const arecaTrunk = new THREE.MeshStandardMaterial({ color: '#5d6054', roughness: 1 });
   function palm(x, z, height, areca = false, reference = null) {
     z=clearOppositeBuildings(x,z);
+    // Keep the inferred grove clear of the outbuilding and its overhanging roof.
+    if(!areca && x>-42.4 && x<-31.6 && z>23.7 && z<32.3)x=x<-37?-43.4:-30.8;
     let leanX = range(-1.6, 1.6) * (areca ? .38 : 1), leanZ = range(-1.5, 1.5) * (areca ? .38 : 1);
     let radius = areca ? range(.085, .12) : range(.15, .19);
     const n = areca ? 3 : 9;
     // Consume the usual seeded draws before applying a photographed tree profile.
     if(reference){leanX=reference.leanX;leanZ=reference.leanZ;radius=reference.radius;}
-    const trunkPoint = t => [x + leanX * t * t, height * t, z + leanZ * t * t];
-    for (let i = 0; i < n; i++) segment(areca ? 'areca trunks' : 'curved coconut trunks', areca ? arecaTrunk : materials.trunk, trunkPoint(i / n), trunkPoint((i + 1) / n), radius * (1 - .48 * i / n), radius * (1 - .48 * (i + 1) / n));
+    const rootY = reference?.rootY ?? 0;
+    const trunkPoint = t => [x + leanX * t * t, rootY + height * t, z + leanZ * t * t];
+    for (let i = 0; i < n; i++) segment(areca ? 'areca trunks' : 'curved coconut trunks', areca ? arecaTrunk : coconutBark, trunkPoint(i / n), trunkPoint((i + 1) / n), radius * (1 - .48 * i / n), radius * (1 - .48 * (i + 1) / n));
     const ringCount = Math.floor(height / (areca ? .68 : .36));
     for (let i = 1; i < ringCount; i++) {
       const t = i / ringCount, p = trunkPoint(t), r = radius * (1 - .48 * t) * 1.025;
@@ -923,10 +1041,14 @@ export function buildLandscape(K, {mobile=false}={}) {
     const top = trunkPoint(1), size = (areca ? range(.39, .50) : range(.78, 1.13));
     const frondCount = areca ? 8 : 12, rotation = range(0, Math.PI * 2);
     for (let i = 0; i < frondCount; i++) {
-      const yaw = rotation + i / frondCount * Math.PI * 2 + range(-.10, .10), inner = i % 4 === 0;
-      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, yaw, inner ? range(.55, .90) : range(-.24, .25), 'YXZ'));
+      const spread = plantNoise(x + i, z), inner = i % 4 === 0;
+      const yaw = rotation + i / frondCount * Math.PI * 2 + range(-.10, .10) + .3 * (spread - .5);
+      const lift = inner ? range(.55, .90) : range(-.24, .25);
+      const pitch = inner ? lift : lift - (i % 3 === 0 ? .42 : .07);
+      const q = new THREE.Quaternion().setFromEuler(new THREE.Euler((spread - .5) * .46, yaw, pitch, 'YXZ'));
+      const length = size * (.80 + .32 * spread) * (inner ? .78 : 1);
       instance('living palm fronds', frond, materials.palm, [top[0], top[1] + range(-.05, .15), top[2]],
-        [size * (inner ? .76 : 1), size * (areca ? 1.1 : 1), size * (areca ? .70 : 1)], q);
+        [length, size * (areca ? .96 : 1.13), size * (areca ? .75 : .91)], q);
     }
     if (!areca) {
       for (let i = 0; i < 5; i++) {
@@ -937,11 +1059,20 @@ export function buildLandscape(K, {mobile=false}={}) {
         const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rotation + 1, -.8, 'YXZ'));
         instance('occasional dry hanging fronds', frond, materials.dryPalm, top, [size * .75, size, size * .77], q);
       }
-      K.blocker(x, z, radius * 2.2, radius * 2.2, 0, 2.1);
+      K.blocker(x, z, radius * 2.2, radius * 2.2, rootY, rootY + 2.1);
     }
   }
   // Foreground coconut spacing follows the bank paths, preserving lake views.
-  for (const p of [[-23,-13,13],[-23.5,-25,16],[-22.9,-35,12],[-23,-43,15],[60,-40,14],[61.9,-27,16,false,{leanX:.3,leanZ:4.4,radius:.19}],[-14,-48,15],[-1,-48.5,17],[13,-48,14],[-20,28,15],[-13,29,17],[0,30,14],[13,28,16],[18,35,15]]) palm(...p);
+  for (const p of [[-23,-13,13],[-23.5,-25,16],[-22.9,-35,12],[-23,-43,15],[60,-40,14],[58.8,-27,16,false,{leanX:.3,leanZ:4.4,radius:.19,rootY:.486}],[-14,-48,15],[-1,-48.5,17],[13,-48,14],[-20,28,15],[-13,29,17],[0,30,14],[13,28,16],[18,35,15]]) palm(...p);
+  // 15.23.35 / 15.23.38 / 15.30.09 show palms between the west-bank track and coping.
+  // Place two of the photographed row, away from both stair heads and the shop viewpoint.
+  {
+    const saved=seed;
+    seed=152335;
+    palm(-5.79,farZinv(-35.05,-5.79),14.3,false,{leanX:.55,leanZ:.18,radius:.16,rootY:.022});
+    palm(-5.76,farZinv(-32.33,-5.76),13,false,{leanX:.70,leanZ:-.23,radius:.17,rootY:.022});
+    seed=saved;
+  }
   for (let i = 0; i < 29; i++) {
     const zone = i % 3;
     palm(zone === 0 ? range(-37, 19) : zone === 1 ? range(-43, 29) : range(-42, -29),
@@ -955,22 +1086,51 @@ export function buildLandscape(K, {mobile=false}={}) {
   // 14.57.50: tall palms stand well above the far-bank houses, with sky between their crowns.
   for (let i = 0; i < 32; i++) palm(range(-38, 30), range(-70, -53), range(12, 20), true);
 
-  // Irregular lobed crowns with small peripheral clusters replace uniform balls.
-  const crown = new THREE.IcosahedronGeometry(1, 2);
-  const crownPositions = crown.attributes.position;
-  for (let i = 0; i < crownPositions.count; i++) {
-    const x = crownPositions.getX(i), y = crownPositions.getY(i), z = crownPositions.getZ(i);
-    const lobe = 1 + .11 * Math.sin(x * 11 + z * 4) * Math.cos(y * 8 - z * 6) + .06 * Math.sin(z * 17 + y * 9);
-    crownPositions.setXYZ(i, x * lobe, y * lobe * (.94 + x * .09), z * lobe);
+  function crownGeometry(detail) {
+    const geometry = new THREE.IcosahedronGeometry(1, detail);
+    const positions = geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+      const lobe = detail === 1
+        ? 1 + .12 * Math.sin(x * 5 + z * 3) * Math.cos(y * 5 - z * 3) + .07 * Math.sin(z * 9 + y * 5)
+        : 1 + .11 * Math.sin(x * 11 + z * 4) * Math.cos(y * 8 - z * 6) + .06 * Math.sin(z * 17 + y * 9);
+      positions.setXYZ(i, x * lobe, y * lobe * (.94 + x * .09), z * lobe);
+    }
+    // The sphere duplicates vertices along UV seams. Average the adjacent
+    // faces across those seams so a crown never shades as separate triangles.
+    geometry.computeVertexNormals();
+    const normals = geometry.attributes.normal, sums = new Map(), keys = [];
+    const normal = new THREE.Vector3();
+    for (let i = 0; i < positions.count; i++) {
+      const key = [positions.getX(i), positions.getY(i), positions.getZ(i)]
+        .map(value => Math.round(value * 10000)).join(',');
+      keys.push(key);
+      if (!sums.has(key)) sums.set(key, new THREE.Vector3());
+      sums.get(key).add(normal.fromBufferAttribute(normals, i));
+    }
+    for (const sum of sums.values()) sum.normalize();
+    keys.forEach((key, i) => {
+      const sum = sums.get(key);
+      normals.setXYZ(i, sum.x, sum.y, sum.z);
+    });
+    geometry.computeBoundingSphere();
+    return geometry;
   }
-  crown.computeBoundingSphere();
+  const crown = crownGeometry(2);
+  const lowLaneCrown = crownGeometry(1);
   // Grey-scale leaf clumps break up the smooth crowns; instance colours tint them.
   if(typeof document!=='undefined'){
     const c=document.createElement('canvas');c.width=c.height=256;const x=c.getContext('2d');let n=31337;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-    x.fillStyle='#a8a8a8';x.fillRect(0,0,256,256);
-    for(let i=0;i<1500;i++){const px=r()*256,py=r()*256,rx=2+r()*4.5,ry=1.5+r()*3,a=r()*3,v=r(); // smaller, softer clumps: the big dark ones read as camouflage
-      for(const dx of [-256,0,256])for(const dy of [-256,0,256]){x.fillStyle=v<.25?'rgba(92,92,92,.42)':v<.75?'rgba(175,175,175,.6)':'rgba(228,228,228,.5)';x.beginPath();x.ellipse(px+dx,py+dy,rx,ry,a,0,7);x.fill();}}
-    const m=new THREE.CanvasTexture(c);m.colorSpace=THREE.SRGBColorSpace;m.wrapS=m.wrapT=THREE.RepeatWrapping;m.repeat.set(3,2);
+    x.fillStyle='#bcbcb4';x.fillRect(0,0,256,256);
+    for(let i=0;i<1500;i++){
+      const px=r()*256,py=r()*256,rx=1.8+r()*4.3,ry=.9+r()*2.1,a=r()*Math.PI,v=r();
+      for(const dx of [-256,0,256])for(const dy of [-256,0,256]){
+        x.fillStyle=v<.29?'rgba(88,92,80,.53)':v<.67?'rgba(149,159,134,.57)':'rgba(231,229,202,.68)';
+        x.beginPath();x.ellipse(px+dx,py+dy,rx,ry,a,0,Math.PI*2);x.fill();
+      }
+    }
+    const m=new THREE.CanvasTexture(c);m.colorSpace=THREE.SRGBColorSpace;m.wrapS=m.wrapT=THREE.RepeatWrapping;m.repeat.set(2,1);
+    m.anisotropy=4;
     materials.foliage.map=m;materials.foliage.color.set('#ffffff');
   }
   const leafPalette = ['#294c2b', '#365a30', '#41622f', '#4b6937', '#31563a'];
@@ -987,16 +1147,22 @@ export function buildLandscape(K, {mobile=false}={}) {
   const spray = new THREE.BufferGeometry();
   spray.setAttribute('position', new THREE.Float32BufferAttribute(sprayPositions, 3)); spray.setIndex(sprayIndices); spray.computeVertexNormals();
   const sprayMaterial = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, side: THREE.DoubleSide });
-  function broadleaf(x, z, h, radius) {
-    segment('distant broadleaf trunks', materials.trunkRings, [x, 0, z], [x + .3, h * .74, z], .28);
+  function broadleaf(x, z, h, radius, roadside = false) {
+    if(roadside)segment('Roadside trunk taper',broadleafBark,[x,0,z],[x+.30,h*.74,z],.31,.16);
+    else segment('distant broadleaf trunks',materials.trunkRings,[x,0,z],[x+.30,h*.74,z],.28);
     const lean = range(-1.1, 1.1), count = 8 + Math.floor(random() * 5);
     for (let j = 0; j < count; j++) {
       const a = j * 2.4 + range(-.4, .4), outer = j > 3, s = outer ? range(.26, .55) : range(.57, .92);
       const distance = radius * (outer ? range(.65, .99) : range(.08, .45));
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(range(-.5, .5), a, range(-.4, .4)));
       const cx = x + lean + Math.cos(a) * distance, cy = h + range(-radius * .34, radius * .35), cz = z + Math.sin(a) * distance;
+      if(roadside&&outer){
+        const y=h*(.52+(j%4)*.059),branch=[x+(cx-x)*.62,y+(cy-y)*.57,z+(cz-z)*.62];
+        segment('Roadside broadleaf fork limbs',broadleafBark,[x+.23,y,z],branch,.105,.067);
+        segment('Roadside broadleaf fork limbs',broadleafBark,branch,[cx,cy-radius*s*.40,cz],.067,.028);
+      }
       instance('layered broadleaf canopies', crown, materials.foliage,
-        [cx, cy, cz], [radius * s, radius * s * range(.66, 1.23), radius * s * range(.68, 1.14)], q, foliageColor());
+        [cx, cy, cz], [radius * s, radius * s * range(.66, 1.23)*(roadside?.80:1), radius * s * range(.68, 1.14)], q, foliageColor());
       if (outer) for (let k = 0; k < 7; k++) {
         const angle = range(0, Math.PI * 2), rr = radius * s * range(.72, 1.08), size = range(.8, 1.6);
         const rotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(range(-1, 1), angle, range(-1, 1)));
@@ -1009,7 +1175,7 @@ export function buildLandscape(K, {mobile=false}={}) {
   for (let i = 0; i < 11; i++) broadleaf(-47 + i * 10 + range(-3, 3), -77 - range(-4, 11), range(8, 17), range(3.4, 6.8));
   for (let i = 0; i < 8; i++) broadleaf(-48 - range(-2, 9), -49 + i * 13 + range(-3, 3), range(8, 17.5), range(3.7, 6.7));
   const shrubSun=new THREE.Color('#7d9a48');
-  function shrub(x, z, size) {
+  function shrub(x, z, size, vergeY = null) {
     z=clearOppositeBuildings(x,z);
     const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(range(-.3, .3), range(0, 6.28), range(-.3, .3)));
     const scale = [size, size * range(.55, .9), size * range(.7, 1.15)], tint = foliageColor().multiplyScalar(range(1, 1.13)).lerp(shrubSun,.4).multiplyScalar(1.3);
@@ -1019,6 +1185,13 @@ export function buildLandscape(K, {mobile=false}={}) {
     if (x > 7.5 && x < 11.9 + size && z > 8.2 - size && z < 12.8 + size) return;
     // Nor on the straight asphalt of the lane.
     if (x > -40 && x < 20 && Math.abs(z + 5) < 2.1 + size * .5) return;
+    if (vergeY !== null) {
+      instance('Rising lane low leafy shrubs', lowLaneCrown, materials.foliage,
+        [x, vergeY + size*.20, z], [scale[0]*.76, scale[1]*.63, scale[2]*.84], q, tint.clone().multiplyScalar(.83));
+      instance('Rising lane low leafy shrubs', lowLaneCrown, materials.foliage,
+        [x+size*.32, vergeY+size*.15, z-size*.28], [scale[0]*.53, scale[1]*.51, scale[2]*.64], q, tint);
+      return;
+    }
     instance('varied understory shrub clusters', crown, materials.foliage, [x, .43 * size, z], scale, q, tint);
   }
   for (let i = 0; i < 220; i++) {
@@ -1045,9 +1218,17 @@ export function buildLandscape(K, {mobile=false}={}) {
   }
   const grassGeometry = new THREE.BufferGeometry();
   grassGeometry.setAttribute('position', new THREE.Float32BufferAttribute(grassPositions, 3)); grassGeometry.setIndex(grassIndices); grassGeometry.computeVertexNormals();
+  const sampledPavement=group.getObjectByName('Narrow asphalt lane curving away from the temple');
+  const downLane=new THREE.Raycaster(new THREE.Vector3(),new THREE.Vector3(0,-1,0),0,8);
+  function laneSurface(x,z,meshes) {
+    downLane.ray.origin.set(x,4,z);
+    return downLane.intersectObjects(meshes,false)[0];
+  }
   for (let i = 0; i < 650; i++) {
     const x = i % 2 ? range(-38, -22) : range(-30, 28), z = i % 2 ? range(-47, 23) : range(-68, -47.1), s = range(.55, 1.3);
-    instance('grass and weeds along wild banks', grassGeometry, materials.grass, [x, .025, z], [s, s, s], new THREE.Quaternion().setFromAxisAngle(up, range(0, 6.28)));
+    const turn=new THREE.Quaternion().setFromAxisAngle(up,range(0,6.28));
+    if(i%2&&z>-8&&z<-2&&[[0,0],[.26,0],[-.26,0],[0,.26],[0,-.26]].some(([dx,dz])=>laneSurface(x+dx,z+dz,[sampledPavement])))continue;
+    instance('grass and weeds along wild banks',grassGeometry,materials.grass,[x,.025,z],[s,s,s],turn);
   }
   const tuftSeed = seed;
   for (let i = 0; i < 700; i++) {
@@ -1058,20 +1239,21 @@ export function buildLandscape(K, {mobile=false}={}) {
   seed = tuftSeed;
   // 15.25.49: weeds, not bare laterite, between the hall and the tank path, beside its approach.
   // 15.30.09: the weedy ground is rough and mixed, darker and lighter clumps with dry patches, not one flat olive.
-  const weedyGround = new THREE.MeshStandardMaterial({ map: stainMap(33170,'#6d7443',[[46,'132,146,78',.5,6,22],[46,'54,70,38',.55,5,20],[16,'124,106,68',.4,6,18]]), roughness: 1 });weedyGround.name='weedy ground';K.worldMap(weedyGround,.4);
+  const weedyGround=verge.clone();
+  weedyGround.name='weedy ground';weedyGround.color.set('#dde1d6');
   for (const [a, b] of [[-21, -19.2], [-16.6, -9.9]])
     box('Opposite bank weedy ground before the hall', (a + b) / 2, .012, -42.45, b - a, .02, 4.7, weedyGround);
   // 15.25.49 / 15.30.09: west of the tank a dirt path follows the bank wall; weeds and
   // shrubs fill the ground beyond it.
   // The newer 15.25.49 owner note calls for a vehicle-sized mud road. Keep its lake
   // edge fixed; clear the grass westward for the explicit 2.6 +/- .2 m ribbon below.
-  box('West bank weedy ground beyond the path', -14.55, .012, -24.4, 8.9, .02, 26.8, weedyGround);
-  box('West bank weedy verge beside the wall', -6.2, .012, -24.4, 2.1, .02, 26.8, weedyGround);
+  box('West bank weedy ground beyond the path', -14.25, .009, -24.4, 9.5, .02, 26.8, weedyGround);
+  box('West bank weedy verge beside the wall', -6.18, .009, -24.4, 2.24, .02, 26.8, weedyGround);
   const westSeed = seed;
   for (let i = 0; i < 60; i++) shrub(range(-18.6, -12.8), range(-37, -12), range(.5, 1.25)); // off the track beside the west bank (15.26.49)
   for (let i = 0; i < 260; i++) {
     const s = range(.6, 1.25);
-    instance('grass and weeds along wild banks', grassGeometry, materials.grass, [range(-18.8, -10.7), .025, range(-37.5, -11.5)], [s, s * range(.9, 1.3), s], new THREE.Quaternion().setFromAxisAngle(up, range(0, 6.28)));
+    instance('grass and weeds along wild banks', grassGeometry, materials.grass, [range(-18.8, -10.7), .022, range(-37.5, -11.5)], [s*.72, s * range(.52, .84), s*.72], new THREE.Quaternion().setFromAxisAngle(up, range(0, 6.28)));
   }
   seed = westSeed;
 
@@ -1183,7 +1365,21 @@ export function buildLandscape(K, {mobile=false}={}) {
   // Family-identified adjacent building, NOT the temple: its two-level white
   // facade faces down the lane. The original temple stays in its prior layout.
   const adjacentStart={children:group.children.length,colliders:K.colliders.length,surfaces:K.surfaces.length,ramps:K.ramps.length};
-  const adjacentWhite=new THREE.MeshStandardMaterial({color:'#e8e6df',roughness:.95});
+  const adjacentWhite=new THREE.MeshStandardMaterial({name:'Stage worn whitewash',roughness:.95,map:K.weatheredMap(15210,(_u,_v,n,g)=>{
+    const patch=n(6,7)+.38*n(19)+.22*n(91),weather=212+16*patch+6*g;
+    return [weather+4,weather+2,weather-4];
+  },256,256)});
+  adjacentWhite.userData.worldAnchored=true;
+  const stagePaleConcrete=new THREE.MeshStandardMaterial({name:'Stage worn pale cement',roughness:.94,map:K.weatheredMap(15211,(_u,_v,n,g)=>{
+    const patch=n(5)+.5*n(17,9)+.28*n(43),weather=151+19*patch+8*n(170)+9*g;
+    return [weather+5,weather+2,weather-6];
+  },256,256)});
+  stagePaleConcrete.userData.worldAnchored=true;
+  const stageNosings=new THREE.MeshStandardMaterial({name:'Stage dark worn stair nosings',roughness:.88,map:K.weatheredMap(15213,(_u,_v,n,g)=>{
+    const weather=86+16*n(8)+7*n(69,36)+10*g;
+    return [weather+2,weather,weather-3];
+  },256,256)});
+  stageNosings.userData.worldAnchored=true;
   const adjacentDark=new THREE.MeshStandardMaterial({color:'#383b39',roughness:.95});
   const stageColumns=[-5.6,-2,2,5.6];
   const ab=(name,a,y,depth,w,h,d,m=adjacentWhite,solid=false)=>box('Adjacent building '+name,60+depth,y,-5-a,d,h,w,m,solid);
@@ -1199,16 +1395,18 @@ export function buildLandscape(K, {mobile=false}={}) {
   hallFloorMap.wrapS=hallFloorMap.wrapT=THREE.RepeatWrapping;hallFloorMap.repeat.set(2/.70,2/.70);
   const hallFloorStone=new THREE.MeshStandardMaterial({name:'Adjacent hall dark stone with pale inlays',map:hallFloorMap,roughness:.64});
   // 14.59.26 / 15.12.15: the plinth is weathered pale concrete, not dark basalt.
-  const stagePlinth=new THREE.MeshStandardMaterial({color:'#aaa89e',roughness:.96});
+  const stagePlinth=stagePaleConcrete;
   ab('raised dark foundation',0,.76,2.9,20,1.52,5.8,stagePlinth,true);
   ab('ground veranda floor',0,1.56,2.9,20,.12,5.8,hallFloorStone);K.surface(62.9,-5,5.8,20,1.62);
   // 14.59.26: the deep two-level veranda reads as grey shade behind the white
   // front, under a flat white ceiling rather than the bare tile underside.
-  const adjacentShade=new THREE.MeshStandardMaterial({color:'#cdcbc3',roughness:.95});
+  const adjacentShade=adjacentWhite.clone();adjacentShade.name='Stage shaded rear whitewash';adjacentShade.color.set('#e0dad3');
+  const stageSoffit=K.M.plaster.clone();stageSoffit.name='Stage veranda soffit';stageSoffit.bumpScale=.003;
+  const stageGalleryFinish=[adjacentWhite,adjacentWhite,adjacentWhite,stageSoffit,adjacentWhite,adjacentWhite];
   ab('rear wall',0,4.98,5.87,20,6.72,.22,adjacentShade,true);
-  const upperCeiling=ab('upper veranda flat ceiling',0,8.22,2.9,20,.14,6.0,adjacentWhite);K.roofs.push(upperCeiling);
+  const upperCeiling=ab('upper veranda flat ceiling',0,8.22,2.9,20,.14,6.0,stageSoffit);K.roofs.push(upperCeiling);
   for(const a of [-9.94,9.94])ab('side wall',a,4.98,3,.20,6.72,6,adjacentWhite,true);
-  ab('upper gallery slab',0,4.95,2.9,20,.20,6.0,adjacentWhite);K.surface(62.9,-5,6,20,5.05);
+  ab('upper gallery slab',0,4.95,2.9,20,.20,6.0,stageGalleryFinish);K.surface(62.9,-5,6,20,5.05);
   // 14.59.26 / 15.12.15: the statue-bearing centre projects one metre
   // ahead of the side bays on both levels. Keep the existing central stair
   // clear between the two lower side landings.
@@ -1217,22 +1415,31 @@ export function buildLandscape(K, {mobile=false}={}) {
     ab('projecting porch lower landing',a,1.56,-.45,.90,.12,1.10,hallFloorStone);
     K.surface(59.55,-5-a,1.10,.90,1.62);
   }
-  ab('projecting porch upper slab',0,4.95,-.45,4.8,.20,1.10,adjacentWhite);
+  ab('projecting porch upper slab',0,4.95,-.45,4.8,.20,1.10,stageGalleryFinish);
   K.surface(59.55,-5,1.10,4.8,5.05);
-  for(const y of [1.82,2.10,2.38,2.62])ab('worn foundation course',0,y,-.03,20.3,.075,.14,'paleStone'); // world heights: the terraces hide the wall below 1.7 m
+  for(const y of [1.82,2.10,2.38,2.62])ab('worn foundation course',0,y,-.03,20.3,.075,.14,stagePaleConcrete); // world heights: the terraces hide the wall below 1.7 m
   for(let i=0;i<10;i++){
-    const x=56.9+(i+.5)*.31,y=(i+1)*.162;
-    box('Adjacent building central stair riser',x,y/2,-5,.31,y,3.8,'paleStone');
-    box('Adjacent building central stair dark tread',x,y+.012,-5,.315,.024,3.83,materials.mortar);
+    const x=56.9+(i+.5)*.31,y=(i+1)*.162,width=i===9?3.2:3.8;
+    // The top tread fits between the side landings, whose surfaces are at the same level.
+    box('Adjacent building central stair riser',x,y/2,-5,.31,y,width,stagePaleConcrete);
+    box('Adjacent building central stair dark tread',x,y+.012,-5,.315,.024,i===9?width:width+.03,stageNosings);
   }
   K.ramp(58.45,-5,3.1,3.8,'x',0,1.62);
   const stageTileCanvas=document.createElement('canvas');stageTileCanvas.width=stageTileCanvas.height=128;
-  const stageTileContext=stageTileCanvas.getContext('2d');stageTileContext.fillStyle='#d8d9d0';stageTileContext.fillRect(0,0,128,128);stageTileContext.fillStyle='#516678';
+  const stageTileContext=stageTileCanvas.getContext('2d');stageTileContext.fillStyle='#cbc7b9';stageTileContext.fillRect(0,0,128,128);stageTileContext.fillStyle='#475a67';
   stageTileContext.beginPath();stageTileContext.moveTo(64,4);stageTileContext.lineTo(124,64);stageTileContext.lineTo(64,124);stageTileContext.lineTo(4,64);stageTileContext.closePath();stageTileContext.fill();
+  let tileSeed=15223;
+  const tileRand=()=>{tileSeed=(Math.imul(tileSeed,1664525)+1013904223)>>>0;return tileSeed/4294967296;};
+  for(let i=0;i<2200;i++){
+    stageTileContext.fillStyle=i%3===0?'rgba(64,57,48,.14)':'rgba(197,187,165,.14)';
+    stageTileContext.fillRect(tileRand()*128,tileRand()*128,1+tileRand()*3,1+tileRand()*3);
+  }
   const stageTileMap=new THREE.CanvasTexture(stageTileCanvas);stageTileMap.colorSpace=THREE.SRGBColorSpace;stageTileMap.wrapS=THREE.RepeatWrapping;stageTileMap.repeat.x=12;
   const stageTileMat=new THREE.MeshStandardMaterial({map:stageTileMap,roughness:.9});
   for(let i=0;i<10;i++){
-    const riser=new THREE.Mesh(new THREE.PlaneGeometry(3.77,.162),stageTileMat);riser.name='Stage blue-white diamond stair riser';riser.rotation.y=-Math.PI/2;riser.position.set(56.897+i*.31,(i+.5)*.162,-5);group.add(riser);
+    const width=i===9?3.17:3.77,geometry=new THREE.PlaneGeometry(width,.162),uv=geometry.attributes.uv;
+    for(let j=0;j<uv.count;j++)uv.setX(j,.5+(uv.getX(j)-.5)*width/3.77);
+    const riser=new THREE.Mesh(geometry,stageTileMat);riser.name='Stage blue-white diamond stair riser';riser.rotation.y=-Math.PI/2;riser.position.set(56.889+i*.31,(i+.5)*.162,-5);riser.receiveShadow=true;group.add(riser);
   }
   // 15.12.15 / 15.13.30: whitewashed pedestals carrying black stone elephants flank the stair.
   // 15.13.30 (measured): matt dark grey stone, about 0.2 of the whitewash beside it, not glossy black.
@@ -1439,7 +1646,11 @@ export function buildLandscape(K, {mobile=false}={}) {
 
   // 15.19.57: a sloping terracotta sunshade with a scalloped lip runs under the
   // balcony; its centre bay projects farther beneath the gabled porch.
-  const terracotta=new THREE.MeshStandardMaterial({color:'#b8603f',roughness:.9});
+  const terracotta=new THREE.MeshStandardMaterial({name:'Stage rain-worn terracotta',roughness:.93,map:K.weatheredMap(15215,(_u,_v,n,g)=>{
+    const weather=126+21*n(6,9)+11*n(61,13)+11*g;
+    return [weather+34,weather-19,weather-36];
+  },256,256)});
+  const stageRoof=darkTile.clone();stageRoof.name='Stage weathered Mangalore tile';stageRoof.color.set('#c8a69a');stageRoof.side=THREE.DoubleSide;
   const chajja=(z0,z1,out,top)=>{const depth=out,drop=.36,len=z1-z0;
     const slab=new THREE.Mesh(new THREE.BoxGeometry(Math.hypot(depth,drop),.07,len),terracotta);slab.name='Adjacent building terracotta sunshade';
     slab.rotation.z=Math.atan2(drop,depth);slab.position.set(60.35-depth/2,top-drop/2,(z0+z1)/2);slab.castShadow=slab.receiveShadow=true;group.add(slab);
@@ -1463,10 +1674,9 @@ export function buildLandscape(K, {mobile=false}={}) {
    const A=[x0,e,z0],B=[x1,e,z0],C=[x1,e,z1],D=[x0,e,z1],E=[xr,yr,za],F=[xr,yr,zb],pos=[],uv=[];
    for(const v of [A,D,F,A,F,E,C,B,E,C,E,F,B,A,E,D,C,F]){pos.push(...v);uv.push(v[2]*.36,v[0]*.36);}
    const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geom.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geom.computeVertexNormals();
-   const mat=darkTile.clone();mat.side=THREE.DoubleSide;
-   const tiles=new THREE.Mesh(geom,mat);tiles.name='Adjacent building weathered tiled roof tiles';tiles.castShadow=tiles.receiveShadow=true;sub.add(tiles);
-   for(const [a,b] of [[A,B],[B,C],[C,D],[D,A]])K.beam(sub,'Adjacent building weathered tiled roof fascia',[a[0],e-.08,a[2]],[b[0],e-.08,b[2]],.15,'wood',.12);
-   K.beam(sub,'Adjacent building weathered tiled roof ridge',[xr,yr+.025,za],[xr,yr+.025,zb],.15,darkTile,.17);
+   const tiles=new THREE.Mesh(geom,stageRoof);tiles.name='Adjacent building weathered tiled roof tiles';tiles.castShadow=tiles.receiveShadow=true;sub.add(tiles);
+   for(const [a,b] of [[A,B],[B,C],[C,D],[D,A]])K.beam(sub,'Adjacent building weathered tiled roof fascia',[a[0],e-.08,a[2]],[b[0],e-.08,b[2]],.15,terracotta,.12);
+   K.beam(sub,'Adjacent building weathered tiled roof ridge',[xr,yr+.025,za],[xr,yr+.025,zb],.15,stageRoof,.17);
    K.roofs.push(sub);}
   // Same photographs: the gable is 0.31 of the facade wide, overhanging the two porch pillars,
   // its apex 1.4-1.5 m above the main eave (level with the ridge as seen from the lane), with
@@ -1476,15 +1686,14 @@ export function buildLandscape(K, {mobile=false}={}) {
   box('Adjacent building gable niche back',59.40,8.72,-5,.06,1.10,2.0,new THREE.MeshStandardMaterial({color:'#b9b8b2',roughness:.95})); // shaded recess (15.19.57)
   const gableMesh=new THREE.Mesh(new THREE.ExtrudeGeometry(adjacentGable,{depth:.22,bevelEnabled:false,curveSegments:16}),adjacentWhite);gableMesh.rotation.y=Math.PI/2;gableMesh.position.set(59.0,0,-5);gableMesh.name='Adjacent building central arched gable';group.add(gableMesh);K.roofs.push(gableMesh);
   box('Stage central porch lintel',59.50,8.07,-5,.43,.20,4.70,adjacentWhite);
-  for(const side of [-1,1])K.beam(group,'Adjacent building red gable edge',[58.96,8.74,-5+side*3.17],[58.96,9.93,-5],.15,'red',.21);
+  for(const side of [-1,1])K.beam(group,'Adjacent building red gable edge',[58.96,8.74,-5+side*3.17],[58.96,9.93,-5],.15,terracotta,.21);
   // Two roof slopes, open at the ends so the arched white gable is not
   // filled with the helper roof's triangular tile end-cap.
   {const positions=[],uv=[];
    for(const side of [-1,1]){const corners=[[58.92,8.75,-5+side*3.22],[62.4,8.75,-5+side*3.22],[62.4,9.96,-5],[58.92,9.96,-5]];
     for(const i of [0,1,2,0,2,3]){positions.push(...corners[i]);uv.push(corners[i][0]*.5,corners[i][2]*.5);}}
    const geom=new THREE.BufferGeometry();geom.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));geom.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geom.computeVertexNormals();
-   const roofMat=darkTile.clone();roofMat.side=THREE.DoubleSide;
-   const roof=new THREE.Mesh(geom,roofMat);roof.name='Stage projecting gable roof slopes';roof.castShadow=roof.receiveShadow=true;group.add(roof);K.roofs.push(roof);}
+   const roof=new THREE.Mesh(geom,stageRoof);roof.name='Stage projecting gable roof slopes';roof.castShadow=roof.receiveShadow=true;group.add(roof);K.roofs.push(roof);}
   // 15.13.51 / 15.19.57: curled brackets project beyond the capital collars
   // in both beam directions. Starting at the centre hid the old small profile
   // inside the one-metre collar; anchor these at the shaft face instead.
@@ -1520,12 +1729,19 @@ export function buildLandscape(K, {mobile=false}={}) {
   const stageSpindles=new THREE.InstancedMesh(screenGeometry,adjacentWhite,spindlePositions.length);stageSpindles.name='Adjacent building shaped white balcony balusters';
   const stagePose=new THREE.Object3D();spindlePositions.forEach(([x,y,z,angle],i)=>{stagePose.position.set(x,y,z);stagePose.rotation.set(0,angle,0);stagePose.updateMatrix();stageSpindles.setMatrixAt(i,stagePose.matrix);});stageSpindles.instanceMatrix.needsUpdate=true;stageSpindles.castShadow=stageSpindles.receiveShadow=true;group.add(stageSpindles);
   // Tile relief follows the existing hipped roof, keeping its profile and alignment.
-  const roofCourses=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),darkTile,25*65);roofCourses.name='Stage overlapping roof tile courses';
+  const roofCourses=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),stageRoof,25*65);roofCourses.name='Stage overlapping roof tile courses';
+  const tileTint=new THREE.Color();
   for(let i=0;i<25;i++)for(let j=0;j<65;j++){
     const x=-3.42+i*.284,z=-10.35+j*.323,fx=(3.55-Math.abs(x))/3.55,fz=(10.55-Math.abs(z))/STAGE_HIP_RUN;
     const h=STAGE_ROOF_RISE*Math.max(0,Math.min(fx,fz,1));stagePose.position.set(62.9+x,8.39+h,-5+z);stagePose.rotation.set(fz<fx?Math.sign(z)*Math.atan(STAGE_ROOF_RISE/STAGE_HIP_RUN):0,0,fz<fx?0:-Math.sign(x)*Math.atan(STAGE_ROOF_RISE/3.55));stagePose.scale.set(.35,.048,.36);stagePose.updateMatrix();roofCourses.setMatrixAt(i*65+j,stagePose.matrix);
+    // 14.28.15: dull straw and moss on parts of the right roof and at the ridge.
+    const patch=.6*Math.sin(z*1.28+x*2.10)+.4*Math.cos(z*.63-x*2.35);
+    const dry=THREE.MathUtils.smoothstep(patch,.18,.81)*THREE.MathUtils.smoothstep(z,-.6,4.1);
+    const variation=.07*Math.sin(i*11.17+j*47.3);
+    tileTint.setRGB(.86+.32*dry+variation,.86+.42*dry+variation,.86+.06*dry+variation);
+    roofCourses.setColorAt(i*65+j,tileTint);
   }
-  roofCourses.instanceMatrix.needsUpdate=true;group.add(roofCourses);K.roofs.push(roofCourses);
+  roofCourses.instanceMatrix.needsUpdate=true;roofCourses.instanceColor.needsUpdate=true;group.add(roofCourses);K.roofs.push(roofCourses);
   // 14.28.15 / 14.28.19 / 15.28.45: the building stands on a plinth about 2.8 m high, not
   // 1.6 m, and 15.13.30 shows plain treads below the tiled flight. Everything above the
   // plinth rises by ADY, the foundation grows, and a plain lower flight is added.
@@ -1539,14 +1755,13 @@ export function buildLandscape(K, {mobile=false}={}) {
    // Replace the original outside stair ramp, preserving raised interior stairs.
    K.ramps.splice(adjacentStart.ramps,1);
    for(const r of K.ramps.slice(adjacentStart.ramps)){r.lowY+=ADY;r.highY+=ADY;}
-   box('Adjacent building stair solid base',58.45,ADY/2,-5,3.1,ADY,3.8,adjacentWhite);
+   box('Adjacent building stair solid base',58.45,ADY/2,-5,3.1,ADY,3.8,stagePaleConcrete);
    const n=7,run=.314,x0=56.9-n*run;
    // 14.28.15 / 15.13.30: the bottom three steps are plain pale concrete and flare wider; the
    // diamond-tiled risers begin on the fourth and run on to the top.
-   const paleTread=new THREE.MeshStandardMaterial({color:'#c8c9c5',roughness:.7});
    for(let i=0;i<n;i++){const x=x0+(i+.5)*run,y=(i+1)*ADY/n;
-     box('Adjacent building plain lower stair tread',x,y/2,-5,run+.005,y,i<3?4.8:3.8,paleTread);
-     if(i>=3){const riser=new THREE.Mesh(new THREE.PlaneGeometry(3.77,ADY/n),stageTileMat);riser.name='Stage blue-white diamond stair riser';riser.rotation.y=-Math.PI/2;riser.position.set(x-run/2-.004,y-ADY/n/2,-5);group.add(riser);}}
+     box('Adjacent building plain lower stair tread',x,y/2,-5,run+.005,y,i<3?4.8:3.8,stagePaleConcrete);
+     if(i>=3){const riser=new THREE.Mesh(new THREE.PlaneGeometry(3.77,ADY/n),stageTileMat);riser.name='Stage blue-white diamond stair riser';riser.rotation.y=-Math.PI/2;riser.position.set(x-run/2-.011,y-ADY/n/2,-5);riser.receiveShadow=true;group.add(riser);}}
    K.ramp(x0+n*run/2,-5,n*run,3.8,'x',0,ADY);K.ramp(58.45,-5,3.1,3.8,'x',ADY,1.62+ADY);}
   // 15.13.30 / 15.19.57 / 14.28.15: the four door-guardians are free-standing grey granite
   // figures on lotus bases, clear of the pillars: the lower pair on white pedestals at the stair
@@ -1593,27 +1808,28 @@ export function buildLandscape(K, {mobile=false}={}) {
   // stands 1.7 m high (0.6 of the stair height) between white stair cheeks, and the building's
   // plinth above it is white, stepping back in three courses. A dark side flight with white inlays
   // climbs from the south terrace to the porch landing. World heights, after the ADY pass.
-  {const terraceMat=agedBoundaryMaterial('#80746b',true); // measured: wet stained concrete at about half the whitewash, brownish
+  {
+   const terraceMap=K.weatheredMap(40127,(_u,v,n,g)=>{
+     const runoff=n(36,4)+.55*n(179,12),patch=n(8,6)+.5*n(31,17);
+     const wet=THREE.MathUtils.smoothstep(.66*runoff+.46*patch,-.24,.81);
+     const moss=THREE.MathUtils.smoothstep(v,.79,.995)*THREE.MathUtils.smoothstep(patch,-.55,.57);
+     const value=128-44*wet+15*patch+11*n(127)+9*g-21*moss;
+     return [value+6-7*moss,value+1,value-7-4*moss];
+   },512,256);
+   terraceMap.repeat.set(.5,2/1.7);terraceMap.offset.y=.5;
+   const terraceSide=new THREE.MeshStandardMaterial({name:'Stage damp cement terrace sides',map:terraceMap,roughness:1});
+   const terraceTop=new THREE.MeshStandardMaterial({name:'Stage weathered terrace paving',map:stainMap(40128,'#898074',[[12,'160,154,144',.4,16,43],[18,'60,56,50',.4,10,36],[8,'74,86,52',.3,8,24]]),roughness:1});
+   const terraceFinish=[terraceSide,terraceSide,terraceTop,terraceSide,terraceSide,terraceSide];
    // 14.59.54: north of the stair the terrace stops at the low concrete platform (0.8 m, kept);
    // from there on only the building's own plinth shows behind it.
    for(const [zc,len] of [[-9.05,2.7],[.8,7.2]]){
-     box('Adjacent building forecourt terrace',58.35,.85,zc,3.3,1.7,len,terraceMat,true);K.surface(58.35,zc,3.3,len,1.7);} // x 56.7..60: clear of the tour's path at x 56.2
-   // The world-mapped blotch texture went soft and smeared up close: the faces get a sharper one fitted to
-   // their 1.7 m height (rain streaks from the top, grit, moss at the foot) and the top a plain weathered one.
-   {const c=document.createElement('canvas');c.width=512;c.height=256;const x=c.getContext('2d');let n=40127;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-    x.fillStyle='#80746b';x.fillRect(0,0,512,256);
-    for(let i=0;i<26;i++){const px=r()*512,py=r()*256,rad=14+r()*40,a=(.18+r()*.2).toFixed(3),rgb=r()<.5?'168,160,148':'70,62,56',g=x.createRadialGradient(px,py,0,px,py,rad);g.addColorStop(0,`rgba(${rgb},${a})`);g.addColorStop(1,`rgba(${rgb},0)`);x.fillStyle=g;x.fillRect(px-rad,py-rad,rad*2,rad*2);}
-    for(let i=0;i<150;i++){const g=x.createLinearGradient(0,0,0,256);g.addColorStop(0,`rgba(30,28,26,${(.2+r()*.3).toFixed(3)})`);g.addColorStop(.4+r()*.6,'rgba(30,28,26,0)');x.fillStyle=g;x.fillRect(r()*512,0,1+r()*4,256);}
-    for(let i=0;i<5000;i++){x.fillStyle=r()<.5?'rgba(170,164,152,.25)':'rgba(40,38,34,.28)';x.fillRect(r()*512,r()*256,1+r()*2,1+r()*2);}
-    {const g=x.createLinearGradient(0,206,0,256);g.addColorStop(0,'rgba(58,74,42,0)');g.addColorStop(1,'rgba(58,74,42,.55)');x.fillStyle=g;x.fillRect(0,206,512,50);}
-    const m=new THREE.CanvasTexture(c);m.colorSpace=THREE.SRGBColorSpace;m.wrapS=m.wrapT=THREE.RepeatWrapping;m.anisotropy=4;m.repeat.set(.5,1/.85);m.offset.set(0,.5);
-    const side=new THREE.MeshStandardMaterial({map:m,roughness:1});side.name='forecourt terrace stained side';
-    const top=new THREE.MeshStandardMaterial({map:stainMap(40128,'#7e776e',[[10,'160,154,144',.4,16,50],[14,'60,56,50',.4,10,36],[8,'74,86,52',.3,8,24]]),roughness:1});top.name='forecourt terrace top';
-    for(const o of group.children)if(o.name==='Adjacent building forecourt terrace')o.material=[side,side,top,side,side,side];}
+     box('Adjacent building forecourt terrace',58.35,.85,zc,3.3,1.7,len,terraceFinish,true);K.surface(58.35,zc,3.3,len,1.7);} // x 56.7..60: clear of the tour's path at x 56.2
    for(const [zc,d,top] of [[-7.3,.8,1.69],[-2.95,.3,1.7]]){
-     box('Adjacent building stair white cheek',57.85,top/2,zc,2.3,top,d,adjacentWhite,true);K.surface(57.85,zc,2.3,d,top);}
+     // Recess the cheek faces where the separate figure pedestals align with them.
+     box('Adjacent building stair white cheek',57.85,top/2,zc,2.3,top,d-.006,stagePaleConcrete);
+     K.blocker(57.85,zc,2.3,d,0,top);K.surface(57.85,zc,2.3,d,top);}
    for(const [za,zb] of [[-15,-7.5],[-.7,5]])for(const [k,proj] of [.30,.18,.06].entries())
-     box('Adjacent building white moulded plinth',60-proj/2,1.87+k*.34,(za+zb)/2,proj,.34,zb-za,adjacentWhite);
+     box('Adjacent building white moulded plinth',60-proj/2,1.87+k*.34,(za+zb)/2,proj,.34,zb-za,k===0?stagePaleConcrete:adjacentWhite);
    box('Adjacent building white moulded plinth',59.97,2.21,-1.6,.06,1.02,1.8,adjacentWhite);
    for(const z of [-7.05,-2.95])box('Adjacent building porch pier white facing',58.99,2.21,z,.02,1.02,.92,adjacentWhite);
    steps('Adjacent building terrace side flight',59.55,-1.6,1.1,1.8,'-z',1.7,2.82,6,new THREE.MeshStandardMaterial({color:'#3c3f42',roughness:.6}));
@@ -1974,28 +2190,82 @@ export function buildLandscape(K, {mobile=false}={}) {
     const cable=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points),points.length*2,.008,4),new THREE.MeshStandardMaterial({color:'#343c32',roughness:.8}));cable.name='Sagging roadside utility wire';group.add(cable);
   }
   // The photographed canopy encloses the lane instead of sitting far behind it.
-  for(const [x,z,h,r] of [[-23.4,6.5,10,4.7],[-29.5,3,11,5.0],[-37,3.5,12,5.4],[-53,1.5,10,4.5],[-74,-4,12,5],[-41,-19,9,4.3],[-60,-25,10,5]])broadleaf(x,z,h,r);
+  for(const [x,z,h,r] of [[-23.4,6.5,10,4.7],[-29.5,3,11,5.0],[-37,3.5,12,5.4],[-53,1.5,10,4.5],[-74,-4,12,5],[-41,-19,9,4.3],[-60,-25,10,5]])broadleaf(x,z,h,r,true);
   for(const p of [[-24,-13,15],[-31,-11,16],[-35,-19,17],[-46.5,-13.5,14],[-55,-23,16]])palm(...p);
+  const laneLand=group.children.filter(o=>o.name==='Rising lane earth embankment'
+    ||o.name==='Irregular laterite shoulders of the front lane'||o.name==='Lane bend raised laterite terrace');
+  group.updateMatrixWorld(true);
+  function lanePlant(t,side,gap) {
+    const p=roadCurve.getPoint(t),tangent=roadCurve.getTangent(t),offset=side*(roadHalfWidth(p)+gap);
+    const x=p.x-tangent.z*offset,z=p.z+tangent.x*offset;
+    const y=laneSurface(x,z,laneLand)?.point.y??0;
+    return [x,y-(y>.06?.13:.026),z];
+  }
   for(let i=0;i<230;i++){
-    const t=range(0,.59),p=roadCurve.getPoint(t),side=i%2?1:-1,z=p.z+side*range(2.45,4.15);
-    shrub(p.x,z,range(.4,1.15));
-    if(i%3===0)instance('Roadside irregular grass tufts',grassGeometry,materials.grass,[p.x,.02,z],[1,range(.7,1.65),1],new THREE.Quaternion().setFromAxisAngle(up,range(0,6.28)));
+    const t=range(0,.59),side=i%2?1:-1,off=range(2.45,4.15),size=range(.4,1.15);
+    const [x,y,z]=lanePlant(t,side,Math.max(1.24,off-1.7));
+    shrub(x,z,size,y);
+    if(i%3===0){
+      const h=range(.7,1.65),turn=range(0,6.28);
+      const root=lanePlant(t,side,Math.max(.50,off-2.05));
+      instance('Roadside irregular grass tufts',grassGeometry,materials.grass,root,[.71,h*.55,.71],new THREE.Quaternion().setFromAxisAngle(up,turn));
+    }
   }
-  // 15.28.45 / lane-right: thick weedy undergrowth of leafy sprays lines both
-  // sides of the lane past the house. Private PRNG keeps other planting stable.
-  {let n=70921;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};const weedSun=new THREE.Color('#86a24e');
-   for(let i=0,count=mobile?420:1300;i<count;i++){const t=.02+r()*.615,p=roadCurve.getPoint(t),side=r()<.5?-1:1,off=roadHalfWidth(p)+1.5+Math.pow(r(),1.6)*3.4,z=p.z+side*off,h=.15+r()*(off>3.5?.7:.4),base=roadRise(p.x)*(1-THREE.MathUtils.clamp((off-roadHalfWidth(p)-.65)/4.15,0,1));
-     if(p.x>-14&&z>-2.6)continue;
-     for(let k=0;k<3;k++)instance('Lane weedy leaf undergrowth',spray,sprayMaterial,[p.x+r()*.5-.25,base+h*(.2+k*.35),z+r()*.5-.25],[.35+r()*.35,.3+r()*.3,.35+r()*.35],new THREE.Quaternion().setFromEuler(new THREE.Euler(r()-.5,r()*6.3,r()-.5)),new THREE.Color(leafPalette[(i+k)%5]).lerp(weedSun,r()*.5).multiplyScalar(1.05+r()*.35));}
+  // Each weed clump has three connected stems and leaves, with the stem bases at ground level.
+  const roadWeed=new THREE.BufferGeometry(),weedPositions=[],weedTriangles=[];
+  const addWeedVertex=v=>{weedPositions.push(v.x,v.y,v.z);return weedPositions.length/3-1;};
+  for(let j=0;j<3;j++){
+    const angle=j*2.4,dx=Math.cos(angle),dz=Math.sin(angle);
+    const point=t=>new THREE.Vector3(dx*(.05+.27*t*t),.82*t,dz*(.05+.27*t*t));
+    for(let i=0;i<2;i++){
+      const start=point(i/2),end=point((i+1)/2),edge=new THREE.Vector3(-.013*dz,0,.013*dx);
+      const a=addWeedVertex(start.clone().add(edge));
+      addWeedVertex(start.clone().sub(edge));addWeedVertex(end.clone().add(edge));addWeedVertex(end.clone().sub(edge));
+      weedTriangles.push(a,a+1,a+2,a+1,a+3,a+2);
+    }
+    for(let i=0;i<4;i++){
+      const side=i%2?-1:1,start=point(.26+i*.17),size=.42-i*.052;
+      const leaf=new THREE.Vector3(dx*.54-dz*.84*side,.22,dz*.54+dx*.84*side).multiplyScalar(size);
+      const across=new THREE.Vector3(-leaf.z,0,leaf.x).multiplyScalar(.19);
+      const a=addWeedVertex(start),mid=start.clone().addScaledVector(leaf,.48);
+      addWeedVertex(mid.clone().add(across));addWeedVertex(start.clone().add(leaf));addWeedVertex(mid.sub(across));
+      weedTriangles.push(a,a+1,a+2,a,a+2,a+3);
+    }
   }
-  const flowerMat=new THREE.MeshStandardMaterial({color:'#926d9c',roughness:1});
+  roadWeed.setAttribute('position',new THREE.Float32BufferAttribute(weedPositions,3));
+  roadWeed.setIndex(weedTriangles);
+  roadWeed.computeVertexNormals();
+  {
+    let n=70921;
+    const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
+    const sunlit=new THREE.Color('#697b47');
+    const weedTints=leafPalette.map(c=>new THREE.Color(c).lerp(sunlit,.45));
+    for(let i=0,count=mobile?320:900;i<count;i++){
+      const t=.02+r()*.615,p=roadCurve.getPoint(t),side=r()<.5?-1:1;
+      const gap=.73+Math.pow(r(),1.6)*(2.9-1.5*Math.sin(t*39)**2),h=.16+r()*.39;
+      if(p.x>-14&&p.z+side*(roadHalfWidth(p)+gap)>-2.6)continue;
+      const root=lanePlant(t,side,gap);
+      const yaw=new THREE.Quaternion().setFromAxisAngle(up,r()*Math.PI*2);
+      const width=.36+r()*.43;
+      instance('Lane rooted low undergrowth',roadWeed,sprayMaterial,root,[width,h,width],yaw,weedTints[i%weedTints.length]);
+    }
+  }
+  const flowerMat=new THREE.MeshStandardMaterial({color:'#9d7a98',roughness:1});
   for(let i=0;i<190;i++){
-    const p=roadCurve.getPoint(range(.20,.62)),side=i%2?1:-1,z=p.z+side*range(2.6,4.0),h=range(.28,.8);
-    segment('Fine roadside flowering stems',materials.grass,[p.x,0,z],[p.x+.05,h,z],.008);
-    for(let j=0;j<3;j++)instance('Small purple roadside flowers',sphere,flowerMat,[p.x+.05+(j-1)*.035,h-j*.07,z+(j%2)*.03],[.026,.04,.026]);
+    const t=range(.20,.62),side=i%2?1:-1,gap=range(.90,2.3),h=range(.28,.8)*.60;
+    if(i%3!==0)continue;
+    const [x,y,z]=lanePlant(t,side,gap);
+    segment('Fine roadside flowering stems',materials.grass,[x,y,z],[x+.04,y+h,z],.004);
+    for(let j=0;j<2;j++)instance('Small purple roadside flowers',sphere,flowerMat,
+      [x+.038-.015*j,y+h-.056*j,z+.021*j],[.013,.010,.013]);
   }
-  // Tall areca stems and dense understory now stand behind the adjacent building, separate from the temple.
-  for(let row=0;row<7;row++)for(let col=0;col<14;col++)palm(67+row*2.75+range(-.7,.7),-30+col*3.2+range(-.8,.8),range(22,30),true);
+  // The grove behind the stage has gaps and groups of palms at several heights.
+  for(let row=0;row<7;row++)for(let col=0;col<14;col++){
+    const x=67+row*2.75+range(-.7,.7),z=-30+col*3.2+range(-.8,.8),height=range(22,30);
+    const groupHeight=Math.sin(z*.24+Math.cos(row)) * 3.6;
+    palm(x + 3.5 + 2.5 * (plantNoise(row,col)-.25),
+      z + 4.2 * (plantNoise(col,row+7)-.5), height * .83 + groupHeight,true);
+  }
   for(const p of [[72,-28,28],[77,-13,29],[69,12,26],[82,4,30]])palm(...p);
   for(let i=0;i<10;i++)broadleaf(72+range(-2,11),-30+i*5.2,range(13,19),range(4,6));
   for(let i=0;i<100;i++)shrub(range(66,83),range(-31,17),range(.8,1.5));
@@ -2028,79 +2298,334 @@ export function buildLandscape(K, {mobile=false}={}) {
     const wire=new THREE.Mesh(new THREE.TubeGeometry(line,18,.009,4,false),materials.mortar);wire.name='Thin wires above the temple side road';group.add(wire);
   }
 
-  // 14.59.36: the maroon hatchback is parked off the asphalt beside the house,
-  // facing away from the temple. Its rear, not the bonnet, faces this viewpoint.
-  const car=new THREE.Group();car.name='Maroon hatchback beside the house';car.position.set(5.8+K.houseShiftX,.03,-2.35);group.add(car);
-  const carPaint=new THREE.MeshStandardMaterial({color:'#83384b',roughness:.4,metalness:0}); // house-front.jpg: wine red; the metallic paint rendered near-black magenta in shade
-  const carGlass=new THREE.MeshStandardMaterial({color:'#283a43',roughness:.23,metalness:.34});
-  const carRubber=new THREE.MeshStandardMaterial({color:'#252726',roughness:.88});
-  const silver=new THREE.MeshStandardMaterial({color:'#aeb5b4',metalness:.65,roughness:.37});
-  const cb=(n,x,y,z,w,h,d,m)=>K.box(car,n,x,y,z,w,h,d,m);
-  // Suzuki Ritz reference: tall roof, short bonnet and an almost upright hatch.
-  // +X is the rear. The rear glass stays on the tailgate, not on a sloping boot.
-  const carOutline=new THREE.Shape();
-  carOutline.moveTo(-1.83,.39);carOutline.lineTo(-1.55,.39);
-  carOutline.absarc(-1.18,.33,.38,Math.PI-.16,.16,true);
-  carOutline.lineTo(.80,.39);carOutline.absarc(1.18,.33,.38,Math.PI-.16,.16,true);
-  carOutline.lineTo(1.79,.39);carOutline.quadraticCurveTo(1.89,.56,1.80,.98);
-  carOutline.lineTo(1.59,1.55);carOutline.quadraticCurveTo(1.54,1.64,1.40,1.65);
-  carOutline.quadraticCurveTo(.38,1.71,-.49,1.62);carOutline.lineTo(-1.08,1.03);
-  carOutline.quadraticCurveTo(-1.70,.99,-1.82,.78);carOutline.closePath();
-  const carBody=new THREE.Mesh(new THREE.ExtrudeGeometry(carOutline,{depth:1.42,bevelEnabled:true,bevelThickness:.065,bevelSize:.04,bevelSegments:3,curveSegments:12}),carPaint);carBody.position.z=-.71;carBody.name='Hatchback rounded body and sloping bonnet';car.add(carBody);
-  const carPanel=(name,points,material)=>{const geometry=new THREE.BufferGeometry();geometry.setAttribute('position',new THREE.Float32BufferAttribute(points.flat(),3));geometry.setIndex([0,1,2,0,2,3]);geometry.computeVertexNormals();const mesh=new THREE.Mesh(geometry,material);mesh.name=name;car.add(mesh);return mesh;};
-  const windowPaint=carGlass.clone();windowPaint.side=THREE.DoubleSide;
-  carPanel('Hatchback slanted front windscreen',[[-1.13,1.09,-.62],[-1.13,1.09,.62],[-.60,1.62,.60],[-.60,1.62,-.60]],windowPaint);
-  carPanel('Hatchback rear window',[[1.825,1.10,-.57],[1.825,1.10,.57],[1.674,1.51,.56],[1.674,1.51,-.56]],windowPaint);
-  const lampRed=new THREE.MeshStandardMaterial({color:'#b62737',roughness:.25,metalness:.15,side:THREE.DoubleSide});
-  for(const side of [-1,1]){
-    carPanel('Hatchback front side glass',[[-.98,1.075,side*.777],[.06,1.075,side*.777],[.06,1.59,side*.777],[-.48,1.565,side*.777]],windowPaint);
-    carPanel('Hatchback rear side glass',[[.19,1.075,side*.777],[1.23,1.12,side*.777],[1.37,1.545,side*.777],[.19,1.59,side*.777]],windowPaint);
-    cb('Hatchback window central pillar',.125,1.33,side*.776,.10,.57,.025,carRubber);
-    cb('Ritz side protective strip',.02,.80,side*.778,2.52,.075,.04,carRubber);
-    for(const x of [-1.18,1.18]){
-      const tyre=new THREE.Mesh(new THREE.CylinderGeometry(.31,.31,.16,24),carRubber);tyre.rotation.x=Math.PI/2;tyre.position.set(x,.33,side*.79);tyre.name='Hatchback black tyre';car.add(tyre);
-      const hub=new THREE.Mesh(new THREE.CylinderGeometry(.20,.20,.025,16),silver);hub.rotation.x=Math.PI/2;hub.position.set(x,.33,side*.88);hub.name='Hatchback silver wheel';car.add(hub);
-      for(let i=0;i<7;i++){const angle=i*Math.PI*2/7;const slot=cb('Ritz wheel cover slot',x+Math.sin(angle)*.14,.33+Math.cos(angle)*.14,side*.898,.045,.08,.008,carRubber);slot.rotation.z=-angle;}
-    }
-    // The narrow upper red lamp sweeps into a broader clear lower cluster.
-    carPanel('Hatchback tall rear red lamp',[[1.858,1.07,side*.60],[1.855,1.07,side*.72],[1.648,1.59,side*.70],[1.648,1.59,side*.61]],lampRed);
-    const clearLamp=cb('Ritz clear lower rear lamp',1.865,1.04,side*.65,.055,.16,.18,silver);clearLamp.rotation.z=.20;
-    cb('Ritz rear lower red reflector',1.87,.53,side*.56,.045,.065,.20,lampRed);
-    const headlamp=new THREE.Mesh(new THREE.SphereGeometry(1,12,8),silver);headlamp.name='Hatchback swept pale front headlamp';headlamp.position.set(-1.74,.84,side*.57);headlamp.scale.set(.09,.20,.18);headlamp.rotation.z=-.40;car.add(headlamp);
-    for(const x of [-.15,1.0])cb('Hatchback door handle',x,1.005,side*.799,.17,.035,.035,carPaint);
-    cb('Ritz front door seam',.115,.81,side*.778,.012,.48,.009,carRubber);
-    cb('Hatchback wing mirror',-.93,1.09,side*.88,.23,.15,.16,carPaint);
+  // 14.59.36 and house-front-left.jpg: tall wine-red hatchback, nose away from the temple.
+  {const car=new THREE.Group();
+   car.name='Maroon hatchback beside the house';car.position.set(5.8+K.houseShiftX,.03,-2.35);group.add(car);
+   const paint=new THREE.MeshStandardMaterial({color:'#742c3b',roughness:.34,metalness:.08});
+   const paintedBody=paint.clone();paintedBody.vertexColors=true;
+   const rubber=new THREE.MeshStandardMaterial({color:'#222323',roughness:.94});
+   const trim=new THREE.MeshStandardMaterial({color:'#303235',roughness:.71});
+   const seams=new THREE.MeshStandardMaterial({color:'#4c242b',roughness:.75});
+   const silver=new THREE.MeshStandardMaterial({color:'#aeb4b3',roughness:.42,metalness:.36});
+   const glass=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.27,metalness:.12});
+   const glassLower=new THREE.Color('#29383d'),glassUpper=new THREE.Color('#6b7e88');
+   const lamp=new THREE.MeshStandardMaterial({color:'#cbd7d7',roughness:.31,metalness:.18});
+   const tail=new THREE.MeshStandardMaterial({color:'#a53033',roughness:.28});
+   const reflector=new THREE.MeshStandardMaterial({color:'#d7d7c3',roughness:.38});
+   const wheelXs=[-1.19,1.17],archRadius=.344;
+   const shape=[
+     [-1.86,.651,.47,.29,.41],[-1.835,.746,.58,.243,.49],[-1.76,.821,.669,.228,.576],
+     [-1.59,.907,.744,.208,.655],[-1.29,.947,.782,.214,.708],[-.99,.969,.799,.213,.737],
+     [-.65,1.013,.800,.208,.745],[.05,1.039,.798,.203,.748],[.61,1.066,.796,.20,.743],
+     [1.09,1.085,.795,.205,.733],[1.42,1.091,.762,.216,.697],[1.64,1.075,.719,.229,.644],
+     [1.758,1.022,.661,.251,.57],[1.82,.932,.60,.265,.512],[1.86,.756,.45,.293,.431]
+   ];
+   const at=x=>{
+     let end=shape.findIndex(s=>s[0]>=x);
+     if(end<1)end=end===0?1:shape.length-1;
+     const a=shape[end-1],b=shape[end],t=THREE.MathUtils.clamp((x-a[0])/(b[0]-a[0]),0,1);
+     return a.slice(1).map((v,i)=>THREE.MathUtils.lerp(v,b[i+1],t));
+   };
+   function section(x){
+     const [belt,width,sill,footWidth]=at(x);
+     let rise=0;
+     for(const axle of wheelXs){
+       const offset=(x-axle)/archRadius;
+       if(Math.abs(offset)<1)rise=Math.max(rise,Math.sqrt(1-offset*offset));
+     }
+     const lowerY=THREE.MathUtils.lerp(sill,.637,rise);
+     const lowerWidth=THREE.MathUtils.lerp(footWidth,width-.006,rise);
+     return [[lowerY,lowerWidth],[lowerY+(belt-lowerY)*.37,width-.007],
+       [belt-.058,width],[belt+.007,width*.89],[belt+.032,width*.47],[belt+.039,0]];
+   }
+   function add(name,geometry,material,castShadow=false){
+     const mesh=new THREE.Mesh(geometry,material);mesh.name='Hatchback '+name;
+     mesh.castShadow=castShadow;mesh.receiveShadow=true;car.add(mesh);return mesh;
+   }
+   function panel(name,point,material,outward,columns=6,rows=4,tint=null){
+     const p=[],c=[],indices=[];
+     for(let v=0;v<=rows;v++)for(let u=0;u<=columns;u++){
+       p.push(...point(u/columns,v/rows));
+       if(tint){const color=tint(u/columns,v/rows);c.push(color.r,color.g,color.b);}
+     }
+     const vec=i=>new THREE.Vector3().fromArray(p,i*3);
+     const reverse=vec(1).sub(vec(0)).cross(vec(columns+1).sub(vec(0))).dot(new THREE.Vector3(...outward))<0;
+     for(let v=0;v<rows;v++)for(let u=0;u<columns;u++){
+       const a=v*(columns+1)+u,b=a+1,c=a+columns+1,d=c+1;
+       if(reverse)indices.push(a,c,b,b,c,d);else indices.push(a,b,c,b,d,c);
+     }
+     const g=new THREE.BufferGeometry();
+     g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(indices);g.computeVertexNormals();
+     if(tint)g.setAttribute('color',new THREE.Float32BufferAttribute(c,3));
+     return add(name,g,material,material===paint);
+   }
+   const rings=shape.map(s=>s[0]);
+   for(const axle of wheelXs)for(let i=0;i<=18;i++)rings.push(axle-archRadius*Math.cos(i*Math.PI/18));
+   const stations=[...new Set(rings)].sort((a,b)=>a-b),bodyP=[],bodyC=[],bodyI=[];
+   const tones=[.64,.91,1.07,1.19,1.12,1.08,1.12,1.19,1.07,.91,.64];
+   const count=tones.length;
+   for(const x of stations){
+     const cross=section(x);
+     for(const [i,[y,z]] of [...cross.map(([y,z])=>[y,-z]),...cross.slice(0,-1).reverse()].entries()){
+       bodyP.push(x,y,z);bodyC.push(tones[i],tones[i],tones[i]);
+     }
+   }
+   for(let k=1;k<stations.length;k++)for(let i=0;i<count;i++){
+     const a=(k-1)*count+i,b=(k-1)*count+(i+1)%count,c=a+count,d=b+count;
+     bodyI.push(a,b,c,b,d,c);
+   }
+   for(const [index,reverse] of [[0,true],[stations.length-1,false]]){
+     const start=index*count,center=bodyP.length/3;
+     bodyP.push(stations[index],(bodyP[start*3+1]+bodyP[(start+5)*3+1])*.5,0);bodyC.push(.94,.94,.94);
+     for(let i=0;i<count;i++){
+       const a=start+i,b=start+(i+1)%count;
+       if(reverse)bodyI.push(center,b,a);else bodyI.push(center,a,b);
+     }
+   }
+   const bodyGeom=new THREE.BufferGeometry();
+   bodyGeom.setAttribute('position',new THREE.Float32BufferAttribute(bodyP,3));
+   bodyGeom.setAttribute('color',new THREE.Float32BufferAttribute(bodyC,3));
+   bodyGeom.setIndex(bodyI);bodyGeom.computeVertexNormals();
+   add('sculpted body with open wheel arches',bodyGeom,paintedBody,true);
+
+   // Shared cabin sections keep the glazing and frames on the same curved shell.
+   const cabin=[
+     [[-1.081,.993,.683],[-.521,1.529,.590]],
+     [[.076,1.038,.711],[.064,1.570,.605]],
+     [[1.247,1.079,.668],[1.223,1.554,.565]],
+     [[1.747,1.001,.593],[1.475,1.482,.522]]
+   ];
+   const carLerp=THREE.MathUtils.lerp;
+   const roofLine=new THREE.CatmullRomCurve3(cabin.map(s=>new THREE.Vector3(...s[1])),false,'catmullrom',.36);
+   const sidePoint=(from,to,side)=>(u,v)=>{
+     const low=cabin[from][0].map((n,i)=>carLerp(n,cabin[to][0][i],u));
+     const high=roofLine.getPoint((from+(to-from)*u)/(cabin.length-1)).toArray();
+     return [carLerp(low[0],high[0],v),carLerp(low[1],high[1],v),
+       side*(carLerp(low[2],high[2],v)+.016*Math.sin(u*Math.PI)*Math.sin(v*Math.PI))];
+   };
+   const endPoint=(section,direction)=>(u,v)=>{
+     const across=u*2-1,crown=1-across*across,low=cabin[section][0],high=cabin[section][1];
+     return [carLerp(low[0],high[0],v)+direction*crown*.035,
+       carLerp(low[1],high[1],v)+carLerp(.016,.049,v)*crown,across*carLerp(low[2],high[2],v)];
+   };
+   const glazed=(name,point,outward,u0,u1,v0,v1)=>{
+     const area=(margin,offset)=>(u,v)=>{
+       const corner=.045*(1-Math.sin(Math.PI*v));
+       const p=point(carLerp(u0+corner+margin,u1-corner-margin,u),carLerp(v0+margin,v1-margin,v));
+       return p.map((n,i)=>n+outward[i]*offset);
+     };
+     panel(name+' dark seal',area(0,.006),trim,outward);
+     panel(name,area(.022,.011),glass,outward,8,6,(u,v)=>
+       glassLower.clone().lerp(glassUpper,THREE.MathUtils.clamp(v*.72+(1-u)*.22,0,1)));
+   };
+   for(const side of [-1,1]){
+     for(let i=0;i<3;i++)panel('cab side',sidePoint(i,i+1,side),paint,[0,0,side]);
+     glazed('front side glass',sidePoint(0,1,side),[0,0,side],.085,.960,.104,.929);
+     glazed('rear side glass',sidePoint(1,2,side),[0,0,side],.038,.968,.134,.923);
+   }
+   for(const [index,direction,name] of [[0,-1,'curved windscreen'],[3,1,'rear hatch glass']]){
+     const point=endPoint(index,direction);
+     panel('painted '+name+' frame',point,paint,[direction,0,0]);
+     glazed(name,point,[direction,0,0],.054,.946,.099,.932);
+   }
+   panel('crowned roof skin',(u,v)=>{
+     const [x,y,width]=roofLine.getPoint(v).toArray();
+     const across=u*2-1,crown=1-across*across;
+     const endSweep=.035*(Math.max(0,3*v-2)-Math.max(0,1-3*v));
+     return [x+crown*endSweep,y+.049*crown,width*across];
+   },paint,[0,1,0],10,12);
+
+   const tyreShape=[[.165,-.089],[.246,-.089],[.272,-.075],[.291,-.052],[.294,-.033],
+     [.294,.033],[.291,.052],[.272,.075],[.246,.089],[.165,.089],[.165,-.089]];
+   const tyreGeo=new THREE.LatheGeometry(tyreShape.map(p=>new THREE.Vector2(...p)),24,Math.PI/24);
+   const tread=tyreGeo.attributes.position;
+   for(let i=0;i<tread.count;i++)if(tread.getZ(i)>.290)tread.setZ(i,.290);
+   tyreGeo.computeVertexNormals();tyreGeo.rotateX(Math.PI/2);
+   const rimShape=new THREE.Shape();rimShape.absarc(0,0,.175,0,Math.PI*2,false);
+   for(let i=0;i<7;i++){
+     const angle=i*Math.PI*2/7,s=Math.sin(angle),c=Math.cos(angle);
+     const h=new THREE.Path(),hole=(r,w)=>[c*r-s*w,s*r+c*w];
+     h.moveTo(...hole(.074,-.010));h.lineTo(...hole(.145,-.024));
+     h.quadraticCurveTo(...hole(.160,0),...hole(.145,.024));
+     h.lineTo(...hole(.074,.010));h.closePath();rimShape.holes.push(h);
+   }
+   const rimGeo=new THREE.ShapeGeometry(rimShape,10);
+   const rotorGeo=new THREE.CircleGeometry(.166,24);
+   const hubGeo=new THREE.SphereGeometry(1,12,7);
+   for(const side of [-1,1])for(const x of wheelXs){
+     const axleY=side<0?.289:.265;
+     add('rounded seated tyre',tyreGeo,rubber,true).position.set(x,axleY,side*.663);
+     const rotor=add('shadowed wheel dish',rotorGeo,trim);
+     rotor.position.set(x,axleY,side*.726);rotor.rotation.y=side<0?Math.PI:0;
+     const rim=add('seven-spoke silver wheel cover',rimGeo,silver);
+     rim.position.set(x,axleY,side*.748);rim.rotation.y=side<0?Math.PI:0;
+     const hub=add('rounded wheel centre',hubGeo,silver);
+     hub.position.set(x,axleY,side*.749);hub.scale.set(.046,.046,.013);
+   }
+   function outline(name,points,material,radius){
+     const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
+     return add(name,new THREE.TubeGeometry(curve,points.length*2,radius,5,false),material);
+   }
+   function inset(name,points,material,outward,surface=null){
+     const center=new THREE.Vector3();
+     for(const p of points)center.add(new THREE.Vector3(...p));
+     center.divideScalar(points.length);
+     if(surface)center.y=surface(center.x,center.z)+.023;
+     const reversed=new THREE.Vector3(...points[0]).sub(center).cross(new THREE.Vector3(...points[1]).sub(center)).dot(new THREE.Vector3(...outward))<0;
+     const g=new THREE.BufferGeometry(),indices=[];
+     const p=[...center.toArray(),...points.flat()];
+     for(let i=0;i<points.length;i++){
+       const a=i+1,b=(i+1)%points.length+1;
+       if(reversed)indices.push(0,b,a);else indices.push(0,a,b);
+     }
+     g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setIndex(indices);g.computeVertexNormals();
+     add(name,g,material);
+   }
+   const ovalDetail=(name,x,y,z,rx,ry,rz,material)=>{
+     const mesh=add(name,hubGeo,material);
+     mesh.position.set(x,y,z);mesh.scale.set(rx,ry,rz);
+   };
+   const bareBody=new THREE.Mesh(bodyGeom,paintedBody);
+   const projection=new THREE.Raycaster();
+   const down=new THREE.Vector3(0,-1,0);
+   const hoodSurface=(x,z)=>{
+     projection.set(new THREE.Vector3(x,2,z),down);
+     const hit=projection.intersectObject(bareBody,false)[0];
+     return hit?.point.y??at(x)[0];
+   };
+   const beltPoint=(x,width,side)=>{
+     const z=side*at(x)[1]*width;
+     return [x,hoodSurface(x,z)+.017,z];
+   };
+   for(const side of [-1,1]){
+     const outlinePoints=[[-1.833,.57],[-1.801,.88],[-1.706,.93],[-1.536,.82],[-1.567,.62],[-1.742,.52]];
+     const lens=outlinePoints.flatMap(([x,w],i)=>{
+       const [nx,nw]=outlinePoints[(i+1)%outlinePoints.length];
+       return [beltPoint(x,w,side),beltPoint((x+nx)/2,(w+nw)/2,side)];
+     });
+     inset('swept clear headlamp',lens,lamp,[0,1,0],hoodSurface);
+     for(const [x,w] of [[-1.737,.672],[-1.653,.757]]){
+       const [px,py,pz]=beltPoint(x,w,side);
+       ovalDetail('headlamp reflector',px,py+.005,pz,.048,.008,.026,reflector);
+     }
+     const back=endPoint(3,1);
+     const tailPoint=(u,v)=>{
+       const [x,y,z]=back(.5+side*(.376+u*.116),.12+v*.83);
+       return [x+.024,y,z];
+     };
+     panel('vertical rear lamp',tailPoint,tail,[1,0,0],3,8);
+     panel('rear lamp clear section',(u,v)=>{
+       const [x,y,z]=tailPoint(.11+u*.78,.094+v*.16);
+       return [x+.006,y,z];
+     },reflector,[1,0,0],2,2);
+     for(const x of [-.14,.97]){
+       const [belt,width]=at(x);
+       ovalDetail('painted pull handle',x,belt-.08,side*(width+.009),.083,.018,.024,paint);
+     }
+     outline('door shut line',[[.09,1.031,side*.747],[.105,.847,side*.802],
+       [.096,.49,side*.798],[.068,.23,side*.756]],seams,.0032);
+     ovalDetail('side mirror black mount',-.863,1.085,side*.723,.090,.052,.069,trim);
+     ovalDetail('painted mirror housing',-.865,1.091,side*.810,.117,.070,.086,paint);
+     ovalDetail('mirror inset',-.823,1.091,side*.818,.033,.054,.067,silver);
+   }
+   const grille=(name,y,w,h,x)=>{
+     inset(name,[[x,y-h*.40,-w*.5],[x,y+h*.47,-w*.47],[x,y+h*.47,w*.47],[x,y-h*.40,w*.5]],trim,[-1,0,0]);
+   };
+   grille('small upper radiator grille',.578,.76,.139,-1.865);
+   grille('lower bumper intake',.382,.79,.096,-1.864);
+   for(let i=0;i<3;i++){
+     const y=.544+i*.036;
+     outline('fine grille bar',[[-1.872,y,-.33],[-1.877,y,0],[-1.872,y,.33]],rubber,.007);
+   }
+   K.box(car,'Hatchback blank front plate',-1.873,.459,0,.018,.082,.354,reflector);
+   K.box(car,'Hatchback blank rear plate',1.857,.69,0,.020,.089,.371,reflector);
+   outline('rear window wiper',[[1.731,1.081,-.121],[1.706,1.107,.004],[1.685,1.148,.205]],rubber,.011);
+   outline('windscreen wiper',[[-1.075,1.047,-.421],[-1.095,1.053,-.118],[-1.112,1.058,.172]],rubber,.009);
+   // Keep the soft contact darkening on the existing shoulder and the dirt beside it.
+   const shade=document.createElement('canvas');shade.width=shade.height=64;
+   const ctx=shade.getContext('2d'),falloff=ctx.createRadialGradient(32,32,0,32,32,32);
+   falloff.addColorStop(0,'rgba(35,24,19,.58)');falloff.addColorStop(.48,'rgba(35,24,19,.32)');
+   falloff.addColorStop(.79,'rgba(35,24,19,.12)');falloff.addColorStop(1,'rgba(35,24,19,0)');
+   ctx.fillStyle=falloff;ctx.fillRect(0,0,64,64);
+   const shadowMap=new THREE.CanvasTexture(shade);shadowMap.colorSpace=THREE.SRGBColorSpace;
+   const shadowGeom=new THREE.PlaneGeometry(4.14,1.93,2,12);shadowGeom.rotateX(-Math.PI/2);
+   const shadowP=shadowGeom.attributes.position;
+   for(let i=0;i<shadowP.count;i++){
+     const shoulder=THREE.MathUtils.smoothstep(-shadowP.getZ(i),.25,.34);
+     shadowP.setY(i,shoulder*.029-.027);
+   }
+   shadowGeom.computeVertexNormals();
+   add('soft contact on the laterite',shadowGeom,new THREE.MeshBasicMaterial({
+     map:shadowMap,transparent:true,opacity:.88,alphaTest:.05,depthWrite:false
+   }));
   }
-  cb('Hatchback rear bumper',1.82,.49,0,.13,.19,1.48,carPaint);
-  cb('Ritz tailgate plate recess',1.85,.80,0,.03,.22,.65,carRubber);
-  cb('Hatchback pale rear number plate',1.874,.80,0,.025,.13,.48,'cream');
-  cb('Hatchback rear wiper',1.84,1.145,0,.035,.022,.38,carRubber);
-  cb('Ritz hatch upper brake light',1.68,1.60,0,.07,.045,.37,lampRed);
-  cb('Ritz hatch roof lip',1.61,1.66,0,.16,.045,1.35,carPaint);
-  // Small chrome S emblem built from three diagonal strokes.
-  for(const [y,z,tilt] of [[.997,-.016,-.5],[.967,0,.6],[.937,.016,-.5]]){
-    const stroke=cb('Ritz Suzuki rear emblem',1.86,y,z,.015,.019,.077,silver);stroke.rotation.x=tilt;
-  }
-  cb('Hatchback front dark grille',-1.86,.65,0,.035,.20,.69,carRubber);
-  cb('Hatchback pale front number plate',-1.88,.48,0,.02,.12,.43,'cream');
   K.blocker(5.8+K.houseShiftX,-2.35,3.85,1.88,.03,1.78);
 
-  // Purple roadside plants from the front-of-house photographs.
-  // Thin stems along the parapet, clear of the grass verge in 14.58.02.
-  for(let i=0;i<60;i++){
-    const x=-5.2+((i*61)%97)/97*3.4,z=-11.05+((i*37)%89)/89*.45,h=.36+(i%13)*.065;
-    segment('Front photo tall flowering stem',materials.grass,[x,0,z],[x+.07,h,z],.008);
-    for(let j=0;j<3;j++)instance('Front photo small purple flowers',sphere,flowerMat,[x+.07+j*.024,h-j*.13,z],[.034,.045,.035]);
-  }
-
-  // 15.28.45: a waist-high bank of leafy balsam with pink flowers grows on the
-  // verge against the tank parapet, just ahead of the house entrance.
-  {let n=81233;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-   const pink=new THREE.MeshStandardMaterial({color:'#c07ba8',roughness:1});
-   for(let i=0;i<230;i++){const x=-1.4+r()*4.4,z=-9.4-r()*1.55,h=.3+r()*.85*(1-Math.abs(x-.8)/2.2*.5);
-     segment('Front balsam stems',materials.grass,[x,0,z],[x+r()*.1-.05,h,z],.012);
-     for(let k=0;k<3;k++)instance('Front balsam leaf sprays',spray,sprayMaterial,[x,h*(.4+k*.28),z],[.28+r()*.22,.3+r()*.25,.28+r()*.22],new THREE.Quaternion().setFromEuler(new THREE.Euler(r()-.5,r()*6.3,r()-.5)),new THREE.Color(leafPalette[(i+k)%5]).multiplyScalar(1.05+r()*.3));
-     if(i%2===0)instance('Front balsam pink flowers',sphere,pink,[x+r()*.12-.06,h*(.55+r()*.4),z+r()*.12-.06],[.04,.05,.04]);}
+  // house-front-left.jpg and lakeleft.jpg: small mauve flowers among narrow
+  // pointed leaves in uneven clumps on the grass side of the coping.
+  {
+    let state=81233;
+    const randomPlant=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296;};
+    const foliage=new THREE.MeshStandardMaterial({roughness:.94,side:THREE.DoubleSide});
+    const flower=new THREE.MeshStandardMaterial({roughness:.95,side:THREE.DoubleSide,vertexColors:true});
+    const leaves=new THREE.BufferGeometry();
+    leaves.setAttribute('position',new THREE.Float32BufferAttribute([
+      0,0,0,.35,.025,-.15,.73,.005,-.11,1,-.05,0,.73,.005,.11,.35,.025,.15,.44,.10,0,
+    ],3));
+    leaves.setIndex([0,1,6,1,2,6,2,3,6,3,4,6,4,5,6,5,0,6]);
+    leaves.computeVertexNormals();
+    const positions=[],colors=[],triangles=[];
+    for(let i=0;i<5;i++){
+      const a=i*Math.PI*2/5,width=i===0?.62:.49,length=i===0?1.1:.86+.10*(i%2);
+      const base=positions.length/3;
+      positions.push(0,0,-.19);
+      colors.push(.61,.48,.48);
+      for(const [offset,radius,depth] of [[-width,.57,.02],[-width*.72,.93,.02],[0,1,.13],[width*.72,.92,.055],[width,.55,.025]]){
+        positions.push(Math.cos(a+offset)*radius*length,Math.sin(a+offset)*radius*length,depth);
+        colors.push(1,.91,.98);
+      }
+      for(let j=1;j<5;j++)triangles.push(base,base+j,base+j+1);
+    }
+    const bloom=new THREE.BufferGeometry();
+    bloom.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    bloom.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+    bloom.setIndex(triangles);
+    bloom.computeVertexNormals();
+    const stem=new THREE.MeshStandardMaterial({color:'#6d784d',roughness:.95});
+    const leafTints=['#4a623d','#687943','#71894d','#566d45'].map(color=>new THREE.Color(color));
+    const flowerTints=['#8f6396','#ad7a9d','#ac88af','#bd97b6'].map(color=>new THREE.Color(color));
+    const planting=[
+      [-4.50,-9.44,.43,.25,.71,19],[-4.35,-9.10,.27,.16,.66,14],[-3.74,-9.53,.43,.20,.80,30],
+      [-3.58,-9.14,.32,.17,.68,12],[-2.97,-9.40,.47,.24,.73,32],
+      [-2.12,-9.57,.46,.15,.63,15],[-1.48,-9.35,.42,.23,.66,20],[-.74,-9.50,.34,.20,.58,13],
+      [-.03,-9.46,.43,.19,.66,17],[.72,-9.44,.41,.14,.55,14],[1.38,-9.50,.32,.14,.41,8],
+    ];
+    for(const [cx,cz,rx,rz,maxHeight,count] of planting)for(let i=0;i<count;i++){
+      const angle=randomPlant()*Math.PI*2,radius=Math.sqrt(randomPlant());
+      const x=cx+Math.cos(angle)*rx*radius,z=cz+Math.sin(angle)*rz*radius;
+      const h=maxHeight*(.43+.57*randomPlant())*(1-.17*radius);
+      const dx=(randomPlant()-.5)*.24,dz=(randomPlant()-.28)*.22;
+      const root=[x,.015,z];
+      const mid=[x+dx*.31,h*.55,z+dz*.31],top=[x+dx,h,z+dz];
+      segment('Verge balsam rooted stems',stem,root,mid,.005,.0035);
+      segment('Verge balsam rooted stems',stem,mid,top,.0035,.0018);
+      const rotation=randomPlant()*Math.PI*2;
+      for(let j=0;j<6;j++){
+        const t=.20+j*.14;
+        const base=t<.55?root:mid,end=t<.55?mid:top,weight=t<.55?t/.55:(t-.55)/.45;
+        const point=base.map((value,index)=>THREE.MathUtils.lerp(value,end[index],weight));
+        const yaw=rotation+j*2.4+(randomPlant()-.5)*.7;
+        const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(.20,yaw,.05+randomPlant()*.62,'YXZ'));
+        const size=(.115+randomPlant()*.082)*(1-t*.38);
+        instance('Verge balsam narrow leaves',leaves,foliage,point,[size,size,size],q,leafTints[(i+j)%leafTints.length]);
+      }
+      if(randomPlant()<.63){
+        const yaw=rotation+(randomPlant()-.5)*1.3;
+        const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(-.2-randomPlant()*.8,yaw,randomPlant()*2,'YXZ'));
+        const size=.016+randomPlant()*.015;
+        instance('Verge balsam small mauve flowers',bloom,flower,top,[size,size,size],q,flowerTints[i%flowerTints.length]);
+      }
+    }
   }
   // 15.20.01: one recessed stepped-outline pond, right of the temple entrance.
   // main.js cuts out the ground beneath this basin, so the water is below grade.
@@ -2122,23 +2647,53 @@ export function buildLandscape(K, {mobile=false}={}) {
   for(let y=0;y<256;y++)for(let x=0;x<256;x++){
     const streak=pondNoise(x/9,y/110),patch=pondNoise(x/38,y/25),grain=pondHash(x,y);
     const lime=Math.max(0,Math.min(1,(streak*.20+patch*.62+pondNoise(x/4,y/7)*.18-.48)*4.2));
-    const value=78+patch*34+streak*30+lime*22+grain*12+(y/256)*-18;
-    const i=(y*256+x)*4;pondPixels.data[i]=value;pondPixels.data[i+1]=value+2;pondPixels.data[i+2]=value-5;pondPixels.data[i+3]=255;
+    const down=y/255,wetLine=Math.exp(-Math.pow((down-.92)/.075,2));
+    const value=57+patch*32+streak*14+lime*(27+30*down)+grain*18-wetLine*21;
+    const i=(y*256+x)*4;pondPixels.data[i]=value+2;pondPixels.data[i+1]=value;pondPixels.data[i+2]=value-4;pondPixels.data[i+3]=255;
   }
   pondContext.putImageData(pondPixels,0,0);
   const pondTexture=new THREE.CanvasTexture(pondCanvas);pondTexture.colorSpace=THREE.SRGBColorSpace;pondTexture.wrapS=pondTexture.wrapT=THREE.RepeatWrapping;
   const pondStone=new THREE.MeshStandardMaterial({map:pondTexture,roughness:.97});
-  const pondCoping=K.M.plaster.clone();pondCoping.color.set('#9d9d95');
+  const pondCoping=new THREE.MeshStandardMaterial({roughness:.96,map:stainMap(15200,'#96938c',[[26,'67,64,59',.52,8,34],[25,'198,192,178',.42,4,27],[54,'112,104,93',.50,1,5]])});
+  pondCoping.userData.worldAnchored=true;
   function pondWallUV(wall){
     const p=wall.geometry.attributes.position,uv=wall.geometry.attributes.uv,n=wall.geometry.attributes.normal;
     for(let i=0;i<p.count;i++)uv.setXY(i,(Math.abs(n.getX(i))>.5?p.getZ(i)+wall.position.z:p.getX(i)+wall.position.x)*.75,(p.getY(i)+wall.position.y+1.05)/1.37);
     uv.needsUpdate=true;
   }
-  const pondShape=new THREE.Shape(pondOutline.map(([x,z])=>new THREE.Vector2(x,-z)));
-  const water=new THREE.Mesh(new THREE.ShapeGeometry(pondShape),new THREE.MeshStandardMaterial({color:'#354d31',roughness:.26,metalness:.16}));
-  water.name='Temple small pond recessed water';water.rotation.x=-Math.PI/2;water.position.set(PX,-.94,PZ);group.add(water);
+  const planPath=points=>points.map(([x,z])=>new THREE.Vector2(x,-z));
+  const pondShape=new THREE.Shape(planPath(pondOutline));
+  // Low, murky water has soft grazing highlights. Approximate the piece of sky visible
+  // above the walls on the same surface, fading to the muddy shade where water meets masonry.
+  const pondWater=new THREE.MeshStandardMaterial({name:'Temple pond murky water',roughness:.42,metalness:.05,
+    map:stainMap(15202,'#4a4b3e',[[16,'78,78,64',.18,12,58],[18,'43,47,39',.24,12,42]])});
+  const pondClock={value:0};
+  pondWater.onBeforeCompile=shader=>{
+    shader.uniforms.pondTime=pondClock;
+    shader.vertexShader='varying vec2 pondLocal;varying vec3 pondWorld;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      pondLocal=position.xy;pondWorld=(modelMatrix*vec4(position,1.)).xyz;`);
+    shader.fragmentShader='uniform float pondTime;varying vec2 pondLocal;varying vec3 pondWorld;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 q=abs(pondLocal);
+      float edge=-min(max(q.x-2.16,q.y-1.16),max(q.x-1.26,q.y-1.86));
+      float drift=sin(dot(pondLocal,vec2(2.3,1.7)))+.6*sin(dot(pondLocal,vec2(-3.1,2.6)));
+      float a=dot(pondLocal,vec2(5.,19.))+1.4*drift+.7*pondTime;
+      float b=dot(pondLocal,vec2(9.,30.))+1.1*drift+.95*pondTime;
+      vec3 n=normalize(vec3(.012*cos(a)+.008*cos(b),1.,.025*cos(a)+.012*cos(b)));
+      vec3 eye=normalize(cameraPosition-pondWorld),sky=reflect(-eye,n);
+      float wave=.65*sin(a)+.35*sin(b);
+      float open=smoothstep(.06,1.05,edge),glint=.23+.58*pow(1.-max(0.,dot(eye,n)),2.);
+      float skyPatch=smoothstep(.28,.72,sky.y+.065*wave);
+      vec3 reflected=mix(vec3(.028,.029,.024),vec3(.26,.279,.282),skyPatch);
+      outgoingLight=mix(outgoingLight,reflected,open*glint)*mix(.50,1.,smoothstep(-.02,.38,edge));
+      #include <opaque_fragment>`);
+  };
+  pondWater.customProgramCacheKey=()=> 'temple-pond-water';
+  const water=new THREE.Mesh(new THREE.ShapeGeometry(pondShape),pondWater);
+  water.name='Temple small pond recessed water';water.rotation.x=-Math.PI/2;water.position.set(PX,-.94,PZ);
+  water.onBeforeRender=()=>{pondClock.value=performance.now()*.001;};
+  group.add(water);
   const soil=new THREE.Shape([new THREE.Vector2(-2.5,-2.1),new THREE.Vector2(2.5,-2.1),new THREE.Vector2(2.5,2.1),new THREE.Vector2(-2.5,2.1)]); // the opening main.js leaves in the ground
-  soil.holes.push(new THREE.Path(pondOutline.map(([x,z])=>new THREE.Vector2(x,-z))));
+  soil.holes.push(new THREE.Path(planPath(pondOutline)));
   const surround=new THREE.Mesh(new THREE.ShapeGeometry(soil),K.M.earth);surround.name='Temple small pond earth surround';surround.rotation.x=-Math.PI/2;surround.position.set(PX,0,PZ);group.add(surround);
   box('Temple small pond deep bottom',PX,-1.11,PZ,4.98,.12,4.18,materials.wetStone);
   for(let i=0;i<pondOutline.length;i++){
@@ -2146,50 +2701,75 @@ export function buildLandscape(K, {mobile=false}={}) {
     const w=Math.abs(a[0]-b[0])+.28,d=Math.abs(a[1]-b[1])+.28,top=.32; // 15.14.02: walls about 0.3 m thick, one level
     pondWallUV(box('Temple small pond weathered retaining wall',x,(top-1.05)/2,z,w,top+1.05,d,pondStone,true));
     box('Temple small pond worn pale coping',x,top,z,w,.05,d,pondCoping);
-    box('Temple small pond algae waterline',x,-.94,z,w+.006,.08,d+.006,materials.wetStone);
   }
+  // 15.20.01 shows a shallow formed ledge below the rim, inside the basin.
+  const insetOutline=distance=>pondOutline.map(([x,z],i)=>{
+    const [prevX,prevZ]=pondOutline.at(i-1),[nextX,nextZ]=pondOutline[(i+1)%pondOutline.length];
+    return [x-distance*(Math.sign(z-prevZ)+Math.sign(nextZ-z)),z+distance*(Math.sign(x-prevX)+Math.sign(nextX-x))];
+  });
+  const shelfShape=new THREE.Shape(planPath(insetOutline(.13)));
+  shelfShape.holes.push(new THREE.Path(planPath(insetOutline(.195))));
+  const shelf=new THREE.Mesh(new THREE.ExtrudeGeometry(shelfShape,{depth:.065,bevelEnabled:false}),pondStone);
+  shelf.name='Temple small pond inner coping ledge';shelf.rotation.x=-Math.PI/2;shelf.position.set(PX,.055,PZ);shelf.receiveShadow=true;group.add(shelf);
   // Prevent walking into the open water while retaining the visible depth.
   K.blocker(PX,PZ,4.9,4.3,-1.1,.35);
-  // 15.20.01 / 15.15.26 / 14.59.21: grass grows round the pond on its lane and road-corner sides;
-  // the porch side stays trodden earth. Own PRNG keeps the other planting where it is.
-  // 15.14.02: a ring of short turf all round the walls.
-  patch('Temple pond grassy verge',PX,PZ-2.45,3.4,.6,materials.turf,.03);
-  patch('Temple pond grassy verge',PX,PZ+2.5,3.2,.55,materials.turf,.03);
-  patch('Temple pond grassy verge',PX-2.9,PZ,.6,2.2,materials.turf,.031);
-  patch('Temple pond grassy verge',PX+2.9,PZ,.6,2.2,materials.turf,.031);
+  // Short grass hugs the damp wall foot and feathers unevenly into the laterite approach.
+  const distanceToPond=(x,z)=>{
+    const d=(a,b)=>{const dx=Math.abs(x)-a,dz=Math.abs(z)-b;return Math.hypot(Math.max(0,dx),Math.max(0,dz))+Math.min(0,Math.max(dx,dz));};
+    return Math.min(d(2.3,1.3),d(1.4,2));
+  };
+  const vergeX=3.25,vergeZ=2.85;
+  const vergeCanvas=document.createElement('canvas');vergeCanvas.width=vergeCanvas.height=256;
+  const vergeContext=vergeCanvas.getContext('2d'),vergePixels=vergeContext.getImageData(0,0,256,256);
+  for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+    const dx=(x/255*2-1)*vergeX,dz=(y/255*2-1)*vergeZ;
+    const roots=pondNoise(x/17,y/17),grain=pondHash(x,y),d=distanceToPond(dx,dz);
+    const soil=THREE.MathUtils.clamp((roots-.32)*1.65+(d-.30)*.38,0,1),damp=Math.exp(-Math.max(0,d-.14)*8);
+    const texture=roots*18+grain*23-damp*30,i=(y*256+x)*4;
+    vergePixels.data[i]=67+soil*51+texture;
+    vergePixels.data[i+1]=88-soil*12+texture;
+    vergePixels.data[i+2]=44+soil*7+texture*.7;
+    const reach=.59+roots*.31-(dz>0?.19:0);
+    vergePixels.data[i+3]=255*(1-THREE.MathUtils.smoothstep(d,reach-.21,reach));
+  }
+  vergeContext.putImageData(vergePixels,0,0);
+  const vergeTexture=new THREE.CanvasTexture(vergeCanvas);vergeTexture.colorSpace=THREE.SRGBColorSpace;vergeTexture.anisotropy=4;
+  const vergeShape=new THREE.Shape(planPath([[-vergeX,-vergeZ],[vergeX,-vergeZ],[vergeX,vergeZ],[-vergeX,vergeZ]]));
+  vergeShape.holes.push(new THREE.Path(planPath(pondOutline)));
+  const vergeGeometry=new THREE.ShapeGeometry(vergeShape),points=vergeGeometry.attributes.position,uv=vergeGeometry.attributes.uv;
+  for(let i=0;i<uv.count;i++)uv.setXY(i,.5+points.getX(i)/(2*vergeX),.5+points.getY(i)/(2*vergeZ));
+  const grassVerge=new THREE.Mesh(vergeGeometry,new THREE.MeshStandardMaterial({map:vergeTexture,transparent:true,depthWrite:false,roughness:1}));
+  grassVerge.name='Temple pond grassy verge';grassVerge.rotation.x=-Math.PI/2;grassVerge.position.set(PX,.028,PZ);grassVerge.receiveShadow=true;group.add(grassVerge);
   {let n=15201;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-   for(let i=0;i<110;i++){const lane=i%4!==0,x=lane?PX-3.2+r()*6.4:PX-3.4+r()*.9,z=lane?PZ-3.0+r()*.9:PZ-2.4+r()*4.8,h=.05+r()*.10;
-     if(Math.abs(x-PX)<2.75&&Math.abs(z-PZ)<2.45)continue;
-     instance('Temple pond verge grass tufts',grassGeometry,materials.grass,[x,.03,z],[.8+r()*.5,h,.8+r()*.5],new THREE.Quaternion().setFromAxisAngle(up,r()*6.28));}}
+   for(let i=0;i<130;i++){
+     const x=(r()*2-1)*vergeX,z=(r()*2-1)*vergeZ,d=distanceToPond(x,z);
+     if(d<.24||d>(z<0?.67:.46))continue;
+     const s=.13+r()*.16;
+     instance('Temple pond verge grass tufts',grassGeometry,materials.grass,[PX+x,.029,PZ+z],[s,s*.6,s],new THREE.Quaternion().setFromAxisAngle(up,r()*Math.PI*2));
+   }}
   }
 
   // Overlapping distant belts close the horizon when panning from the house.
   // Planting is inferred, beyond the photographed buildings and walking routes.
   // Separate low-detail batches keep the background inexpensive on phones.
   seed=591307;
-  // Lumpy rather than spherical crowns (the photos' canopy is irregular): each vertex moves in
-  // or out by a hash of its position, so shared corners stay joined; undersides flatten a
-  // little. Same 80 faces, so the phone budget is unchanged.
-  const farCrown=new THREE.IcosahedronGeometry(1,1);
-  {const cp=farCrown.attributes.position,v=new THREE.Vector3();
-   for(let i=0;i<cp.count;i++){v.fromBufferAttribute(cp,i);
-     const h=Math.sin(v.x*12.9898+v.y*78.233+v.z*37.719)*43758.5453,k=.78+.42*(h-Math.floor(h));
-     v.multiplyScalar(k);if(v.y<-.2)v.y=-.2+(v.y+.2)*.55;cp.setXYZ(i,v.x,v.y,v.z);}
-   farCrown.computeVertexNormals();}
-  const farPositions=farCrown.attributes.position;
-  for(let i=0;i<farPositions.count;i++){
-    const x=farPositions.getX(i),y=farPositions.getY(i),z=farPositions.getZ(i);
-    const lobe=1+.14*Math.sin(x*13+z*7)*Math.cos(y*11-z*3);
-    farPositions.setXYZ(i,x*lobe,y*lobe,z*lobe);
-  }
-  farCrown.computeVertexNormals();farCrown.computeBoundingSphere();
+  const farCrown=crownGeometry(1);
   const farLeaves=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:1,side:THREE.DoubleSide});
   const farFrondPositions=[],farFrondIndices=[];
-  for(let i=0;i<=10;i++){
-    const t=i/10,x=t*5.7,y=1.6*Math.sin(t*Math.PI)-1.5*t*t;
-    const width=Math.sin(t*Math.PI)*.8*(i%2?.78:1);
-    farFrondPositions.push(x,y,-width,x,y+.09*Math.sin(t*Math.PI),0,x,y,width);
-    if(i){const k=(i-1)*3;farFrondIndices.push(k,k+3,k+1,k+1,k+3,k+4,k+1,k+4,k+2,k+2,k+4,k+5);}
+  const frondHeight=t=>1.4*Math.sin(t*Math.PI)-1.65*t*t;
+  for(let i=0;i<=4;i++){
+    const t=i/4,x=t*5.25,y=frondHeight(t),w=.075*(1-.92*t);
+    farFrondPositions.push(x,y,-w,x,y,w);
+    if(i){const a=(i-1)*2;farFrondIndices.push(a,a+2,a+1,a+1,a+2,a+3);}
+  }
+  // Eight separated leaf groups on either side keep the palm silhouette
+  // readable at a distance. The frond still has forty triangles.
+  for(let i=0;i<8;i++)for(const side of [-1,1]){
+    const t=.085+i*.102,x=t*5.25,y=frondHeight(t),width=(.26+.85*Math.sin(t*Math.PI))*side;
+    const a=farFrondPositions.length/3;
+    farFrondPositions.push(x,y,0,x+.49,y-.09,width*.63,
+      x+.95,y-.46,width,x+.63,y-.17,width*.49);
+    farFrondIndices.push(a,a+1,a+2,a,a+2,a+3);
   }
   const farFrond=new THREE.BufferGeometry();
   farFrond.setAttribute('position',new THREE.Float32BufferAttribute(farFrondPositions,3));
@@ -2215,7 +2795,7 @@ export function buildLandscape(K, {mobile=false}={}) {
       segment('Horizon tree trunks',materials.trunk,[x,0,z],[x+lean*.25,palmHeight*.52,z],.20);
       segment('Horizon tree trunks',materials.trunk,[x+lean*.25,palmHeight*.52,z],top,.14);
       for(let j=0;j<9;j++){
-        const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,j/9*Math.PI*2+angle,range(-.12,.35),'YXZ'));
+        const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,j/9*Math.PI*2+angle,range(-.12,.35)-(j%3)*.18,'YXZ'));
         const scale=range(.8,1.3);
         instance('Horizon coconut fronds',farFrond,farLeaves,top,[scale,scale,scale],q,foliageColor());
       }
@@ -2227,26 +2807,45 @@ export function buildLandscape(K, {mobile=false}={}) {
   seed=77121;
   // 15.23.35 / 15.22.33 / 15.22.36 / 15.22.40: behind the house and the corner building there is open sky
   // between coconut palms; the forested hill stands only to the north-east.
-  const hillY=(x,z)=>{const t=Math.max(0,z-62),east=THREE.MathUtils.clamp((x-45)/35,0,1);return east*(t*.85*(1-.55*Math.min(1,Math.abs(x-10)/170))+3.5*Math.sin(x*.05+z*.03)*Math.min(1,t/20));};
-  const hillGeometry=new THREE.PlaneGeometry(300,90,60,20);hillGeometry.rotateX(-Math.PI/2);
-  const hp=hillGeometry.attributes.position;
-  for(let i=0;i<hp.count;i++){const x=hp.getX(i)+10,z=hp.getZ(i)+107;hp.setXYZ(i,x,hillY(x,z)-.6,z);}
+  function hillY(x,z){
+    const rise=THREE.MathUtils.smoothstep(z,62,122);
+    const fall=1-.48*THREE.MathUtils.smoothstep(z,122,170);
+    const flank=THREE.MathUtils.smoothstep(x,45,89)*(1-.78*THREE.MathUtils.smoothstep(x,99,161));
+    const ridge=38+3.8*Math.cos(x*.105+z*.038)+2.6*Math.sin(z*.107-x*.05);
+    return ridge*rise*fall*flank;
+  }
+  const hillGeometry=new THREE.PlaneGeometry(300,112,60,20);hillGeometry.rotateX(-Math.PI/2);
+  const hp=hillGeometry.attributes.position,hillColors=[];
+  const shade=new THREE.Color('#203c2a'),leaves=new THREE.Color('#405a3b');
+  for(let i=0;i<hp.count;i++){
+    const x=hp.getX(i)+10,z=hp.getZ(i)+115;
+    hp.setXYZ(i,x,hillY(x,z)-.6,z);
+    const color=shade.clone().lerp(leaves,.25+.2*Math.sin(x*.29+z*.42)+.24*plantNoise(x,z));
+    hillColors.push(color.r,color.g,color.b);
+  }
+  hillGeometry.setAttribute('color',new THREE.Float32BufferAttribute(hillColors,3));
   hillGeometry.computeVertexNormals();
-  const hill=new THREE.Mesh(hillGeometry,new THREE.MeshStandardMaterial({color:'#263f25',roughness:1}));hill.name='Distant forested hill slope';group.add(hill);
+  const hill=new THREE.Mesh(hillGeometry,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));hill.name='Distant forested hill slope';group.add(hill);
   for(let z=66;z<150;z+=mobile?13:10)for(let x=-130;x<150;x+=mobile?13:10){
-    const px=x+range(-3.5,3.5),pz=z+range(-3.5,3.5),r=range(6.2,9.4)*(random()<.12?1.35:1);
-    const crownTint=foliageColor().multiplyScalar(range(.66,.92)),crownTurn=range(0,6.3),crownSquash=range(.72,1.0),crownLift=range(0,2.5);
-    if(px<52)continue; // same random draws either way
+    const px=x+range(-3.5,3.5),pz=z+range(-3.5,3.5),r=range(5.2,7.5)*(random()<.12?1.3:1);
+    const crownTint=foliageColor().multiplyScalar(range(.74,1.06)),crownTurn=range(0,6.3),crownSquash=range(.53,.83),crownLift=range(0,2.4);
+    if(px<48)continue; // the western skyline stays low behind the house
+    const layer=plantNoise(px,pz),height=hillY(px,pz);
+    const y=height+r*.12+crownLift*.75;
+    const turn=new THREE.Quaternion().setFromEuler(new THREE.Euler(0,crownTurn,0));
     instance('Horizon overlapping broadleaf crowns',farCrown,materials.foliage,
-      [px,hillY(px,pz)+r*.55+crownLift,pz],[r,r*crownSquash,r],
-      new THREE.Quaternion().setFromEuler(new THREE.Euler(0,crownTurn,0)),crownTint);
+      [px,y,pz],[r,r*crownSquash,r*.96],turn,crownTint);
+    const size=r*(.43+layer*.21);
+    instance('Horizon overlapping broadleaf crowns',farCrown,materials.foliage,
+      [px+Math.cos(crownTurn)*r*.68,y+r*.24,pz+Math.sin(crownTurn)*r*.68],
+      [size,size*.84,size*.93],turn,crownTint.clone().multiplyScalar(.91+layer*.22));
   }
 
   // User (15.21.53 centre, 14.58.48): a dense clump of trees and undergrowth fills the ground
   // behind the temple-side wing, between the house and the temple road. Own seed, restored
   // after, so the rest of the vegetation keeps its placement.
   {const saved=seed;seed=40517;
-   for(const [x,z,h,r] of [[13.9,8.2,6.8,2.9],[14.6,13.2,7.6,3.2],[13.4,18.4,6.4,2.8],[15.4,5.4,5.2,2.2],[16.1,9.6,6.2,2.7],[15.9,12.0,5.6,2.5]])broadleaf(x,z,h,r);
+   for(const [x,z,h,r] of [[13.9,8.2,6.8,2.9],[14.6,13.2,7.6,3.2],[13.4,18.4,6.4,2.8],[15.1,8.3,5.2,2.2],[16.1,9.6,6.2,2.7],[15.9,12.0,5.6,2.5]])broadleaf(x,z,h,r);
    for(let i=0;i<46;i++){const x=range(12.2,16.1),z=range(6.2,20.5),size=range(.7,1.45);if(x>13.2&&Math.abs(z-7.2)<1.3)continue;shrub(x,z,size);} // the roadside taps stay open
    seed=saved;}
   // Flush all repeat details into one draw call per geometry/material family.
@@ -2306,9 +2905,18 @@ export function buildLandscape(K, {mobile=false}={}) {
    }
    box('Far bank earth behind corner stair',-2.3,(FAR_TOP-.3)/2,(-38.4+back)/2,2.4,FAR_TOP+.3,-38.4-back,earth);K.surface(-2.3,(-38.4+back)/2,2.4,-38.4-back,FAR_TOP);
    box('Far bank earth behind pavilion entry',34,(FAR_TOP-.3)/2,(-38.8+back)/2,2.2,FAR_TOP+.3,-38.8-back,earth);K.surface(34,(-38.8+back)/2,2.2,-38.8-back,FAR_TOP);
-   for(let i=0;i<16;i++)for(const side of [-1,1]){const x=side<0?x0-(i+.5)*fall/16:x1+(i+.5)*fall/16,h=lift(x);
-     box('Far bank earth slope',x,(h-.3)/2,zc,fall/16+.01,h+.3,d,earth);}
-   K.ramp(x0-fall/2,zc,fall,d,'x',0,FAR_TOP);K.ramp(x1+fall/2,zc,fall,d,'-x',0,FAR_TOP);
+   // A continuous wedge on each side bears against the terrace. Keep the
+   // full width of each ramp together at the far-bank remap boundary.
+   for(const side of [-1,1]){
+     const x=side<0?x0-fall/2:x1+fall/2;
+     const z=zc+farZ(edge)-farZ(edge,x);
+     const slope=box('Far bank earth slope',x,(FAR_TOP-.3)/2,z,fall,FAR_TOP+.3,d,earth);
+     const pos=slope.geometry.attributes.position;
+     for(let i=0;i<pos.count;i++)if(pos.getY(i)>0&&pos.getX(i)*side>0)
+       pos.setY(i,-slope.position.y);
+     slope.geometry.computeVertexNormals();
+     K.ramp(x,z,fall,d,side<0?'x':'-x',0,FAR_TOP);
+   }
    for(const [a,b] of [[x0,-3.5],[-1.1,32.9],[35.1,x1]])box('Far bank worn footpath along the bank top',(a+b)/2,FAR_TOP+.01,edge-.65,b-a,.02,1.3,lateritePath);}
   // Bring the far bank closer (see farZ): move what lies beyond, stretch what spans.
   {const b3=new THREE.Box3(),m=new THREE.Matrix4(),p=new THREE.Vector3();
@@ -2350,7 +2958,7 @@ export function buildLandscape(K, {mobile=false}={}) {
    for(const c of K.colliders)if(c.minX>-17.2&&c.maxX<-6.8&&c.minZ>-62&&c.maxZ<-42.5){c.minX+=DX;c.maxX+=DX;}}
   // 15.11.58 / 15.30.09 against 15.23.35: the treads are dark (wet, mossy) and the faces greyer, so the
   // top face of every tank course gets its own darker material. Done last, after the passes that move courses.
-  {const treadTop=tankWall.clone();treadTop.name='tank tread top';treadTop.color.setRGB(.5,.52,.5);K.worldMap(treadTop,.275);
+  {const treadTop=tankWall.clone();treadTop.name='tank tread top';treadTop.color.setRGB(.64,.66,.61);K.worldMap(treadTop,.23);
    for(const o of group.children)if(o.isMesh&&!o.isInstancedMesh&&(o.material===tankWall||o.material===mossWall)&&o.geometry.groups&&o.geometry.groups.length===6)
      o.material=[o.material,o.material,treadTop,o.material,o.material,o.material];}
   // 15.25.49 (owner note, Oct 4) / 15.26.49: a brown/gravel vehicle corridor,
@@ -2361,7 +2969,7 @@ export function buildLandscape(K, {mobile=false}={}) {
   // Stop 5 cm before the retained north connecting path's raised edge (z -11.2).
   {const north=-11.25,south=-35.8,lakeEdge=-7.25,steps=31,p=[],uv=[];
    const west=z=>lakeEdge-(2.6+.2*Math.sin((z-north)*.48));
-   const add=v=>{p.push(...v);uv.push(v[0]*.5,v[2]*.5);};
+   const add=v=>{p.push(...v);uv.push((lakeEdge-v[0])/(lakeEdge-west(v[2])),v[2]/5);};
    const quad=(a,b,c,d)=>{for(const v of [a,b,c,a,c,d])add(v);};
    for(let i=0;i<steps;i++){
      const a=north+(south-north)*i/steps,b=north+(south-north)*(i+1)/steps;
@@ -2371,9 +2979,39 @@ export function buildLandscape(K, {mobile=false}={}) {
      if(i===0)quad(an,an0,al0,al);if(i===steps-1)quad(bn,bl,bl0,bn0);
    }
    const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(p,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));g.computeVertexNormals();
-   const mud=new THREE.MeshStandardMaterial({map:stainMap(152549,'#866e58',[[34,'164,142,113',.6,5,22],[25,'98,71,52',.4,4,20],[9,'111,117,73',.2,3,9]]),roughness:1});mud.name='west bank brown gravel road';
+   const mud=new THREE.MeshStandardMaterial({map:K.weatheredMap(152549,(u,v,n,g)=>{
+     const grain=n(93,156)+.7*n(161,235)+g;
+     const fines=n(6,10)+.4*n(15,21)+.38*grain;
+     const edge=Math.min(u,1-u),wheel=1-smooth(Math.abs(edge-.23+.017*fines),0,.085);
+     const moss=1-smooth(edge+.025*fines+.014*g,.004,.060);
+     const y=94+9*fines+9*grain+7*wheel+14*smooth(grain,1.25,1.83);
+     return [y+35-32*moss,y+5*moss,y-21-12*moss];
+   },256,512),roughness:1});
+   mud.name='west bank brown gravel road';
    const road=new THREE.Mesh(g,mud);road.name='West bank vehicle-width brown mud road';road.receiveShadow=true;group.add(road);
    let n=152649;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
+   // Low herbs on the lake side of the track leave both stair heads and the track open.
+   const lowHerbs=new THREE.InstancedMesh(roadWeed,sprayMaterial,57);
+   lowHerbs.name='West bank low herbs on the lake-side verge';
+   const herbColors=['#61734a','#566944','#6d7b4b'].map(color=>new THREE.Color(color));
+   const herbPose=new THREE.Object3D();
+   let herbIndex=0;
+   for(const [cx,cz,count] of [[-5.98,-33.1,6],[-6.11,-30.4,8],[-5.94,-27.2,9],[-6.16,-22.0,7],[-6.0,-20.6,8],[-5.91,-16.4,10],[-6.17,-13.0,9]]){
+     for(let i=0;i<count;i++){
+       const dx=(plantNoise(cx+i,cz)-.5)*.63,dz=(plantNoise(cz+i,cx)-.5)*1.30;
+       const size=plantNoise(cx-i,cz+i);
+       herbPose.position.set(cx+dx,.022,cz+dz);
+       herbPose.scale.set(.25+size*.23,.17+size*.21,.25+size*.23);
+       herbPose.rotation.y=plantNoise(cx+i,cz+i)*Math.PI*2;
+       herbPose.updateMatrix();
+       lowHerbs.setMatrixAt(herbIndex,herbPose.matrix);
+       lowHerbs.setColorAt(herbIndex++,herbColors[i%herbColors.length]);
+     }
+   }
+   lowHerbs.castShadow=lowHerbs.receiveShadow=true;
+   lowHerbs.computeBoundingBox();
+   lowHerbs.computeBoundingSphere();
+   group.add(lowHerbs);
    const belt=new THREE.Group();belt.name='West bank tall roadside green belt';group.add(belt);
    const detail=new Map(),localTransform=new THREE.Object3D();
    const tint=()=>new THREE.Color(leafPalette[Math.floor(r()*leafPalette.length)]).multiplyScalar(.98+r()*.25);
@@ -2381,19 +3019,34 @@ export function buildLandscape(K, {mobile=false}={}) {
      localTransform.position.set(...pos);localTransform.scale.set(...scale);localTransform.quaternion.copy(q||new THREE.Quaternion());localTransform.updateMatrix();
      if(!detail.has(name))detail.set(name,{geometry,material,items:[]});detail.get(name).items.push({matrix:localTransform.matrix.clone(),color});
    };
-   const limb=(a,b,radius)=>{const av=new THREE.Vector3(...a),bv=new THREE.Vector3(...b),delta=bv.clone().sub(av);place('West bank roadside tree limbs',cylinder,materials.trunkRings,av.clone().add(bv).multiplyScalar(.5).toArray(),[radius*2,delta.length(),radius*2],new THREE.Quaternion().setFromUnitVectors(up,delta.normalize()));};
+   const buttress=new THREE.CylinderGeometry(.24,.53,1,7);
+    const limb=(a,b,radius)=>{const av=new THREE.Vector3(...a),bv=new THREE.Vector3(...b),delta=bv.clone().sub(av);place('West bank roadside tree limbs',cylinder,broadleafBark,av.clone().add(bv).multiplyScalar(.5).toArray(),[radius*2,delta.length(),radius*2],new THREE.Quaternion().setFromUnitVectors(up,delta.normalize()));};
    for(let i=0;i<7;i++){
-     const x=-12.9-r()*.6,z=-13.45-i*3.35,h=5.05+r()*1.05;
-     limb([x,0,z],[x+.18,h*.86,z+.12],.11+r()*.035);
+     const x=-13.15-r()*.55,z=-14.15-i*3.13,h=5.05+r()*1.05;
+     const fork=[x+.11,h*.64,z+.065],radius=.11+r()*.035;
+     limb([x,0,z],fork,radius);
+      const limbs=[[x-.29,h*.81,z+.18],[x+.38,h*.75,z-.24]];
+      limb(fork,limbs[0],radius*.56);
+      limb([x+.10,h*.58,z+.055],limbs[1],radius*.48);
+      for(let j=0;j<3;j++){
+        const a=j*2.4+i*.92,base=new THREE.Vector3(x+Math.cos(a)*.38,-.022,z+Math.sin(a)*.38);
+        const tip=new THREE.Vector3(x,.43,z),delta=tip.clone().sub(base);
+        place('West bank tree basal root flares',buttress,broadleafBark,base.add(tip).multiplyScalar(.5).toArray(),
+          [.19,delta.length(),.19],new THREE.Quaternion().setFromUnitVectors(up,delta.normalize()));
+      }
      for(let j=0;j<7;j++){
-       const a=j*2.4+r()*.4,cx=x+Math.cos(a)*(.4+r()*.3),cy=h-.4+r()*.85,cz=z+Math.sin(a)*(.4+r()*.4);
-       const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(r()*.25,a,r()*.2));
-       const sx=.75+r()*.30,sy=.85+r()*.4,sz=.8+r()*.35;
+       const a=j*2.4+r()*.4,spread=.73+r()*.37;
+       const cx=x+Math.cos(a)*spread,cy=h-.90+r()*1.40,cz=z+Math.sin(a)*spread;
+       const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(r()*.5,a,r()*.4));
+       const sx=.58+r()*.34,sy=.53+r()*.38,sz=.63+r()*.36;
        place('West bank irregular tall foliage',farCrown,materials.foliage,[cx,cy,cz],[sx,sy,sz],q,tint());
-       if(j<4)limb([x+.10,h*.53,z],[cx,cy-.25,cz],.035);
-       for(let k=0;k<(mobile?3:10);k++){
-         const turn=new THREE.Quaternion().setFromEuler(new THREE.Euler(r()-.5,r()*6.28,r()-.5));
-         place('West bank roadside leafy sprays',spray,sprayMaterial,[Math.min(-10.95,cx+(r()-.5)*1.7),cy+(r()-.5)*1.4,cz+(r()-.5)*1.7],[.55+r()*.35,.65+r()*.5,.55+r()*.35],turn,tint());
+       limb(limbs[j%2],[cx,cy-.16,cz],.021+r()*.015);
+       for(let k=0;k<7;k++){
+         const angle=a+k*2.4,rad=.75+r()*.27;
+         const turn=new THREE.Quaternion().setFromEuler(new THREE.Euler(r()-.5,angle,r()-.5));
+         place('West bank roadside leafy sprays',spray,sprayMaterial,
+           [Math.min(-10.95,cx+Math.cos(angle)*sx*rad),cy+(r()-.45)*sy*1.6,cz+Math.sin(angle)*sz*rad],
+           [.58+r()*.39,.63+r()*.41,.58+r()*.38],turn,tint());
        }
      }
    }
@@ -2401,7 +3054,7 @@ export function buildLandscape(K, {mobile=false}={}) {
    // remains west of the widest road edge, leaving the existing lake-side verge clear.
    farCrown.computeBoundingBox();
    for(let i=0;i<(mobile?22:44);i++){
-     const x=-12.1-r()*1.6,z=-11.5-r()*23.4,sx=.65+r()*.30,sy=.9+r()*.75,sz=.65+r()*.35;
+     const x=-12.1-r()*1.6,z=-12.45-r()*21.9,sx=.72+r()*.26,sy=.62+r()*.62,sz=.72+r()*.39;
      const q=new THREE.Quaternion().setFromAxisAngle(up,r()*6.28);
      const y=-farCrown.boundingBox.min.y*sy+.03;
      place('West bank varied tall understory',farCrown,materials.foliage,[x,y,z],[sx,sy,sz],q,tint());

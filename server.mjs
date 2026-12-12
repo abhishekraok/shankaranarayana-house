@@ -43,7 +43,7 @@ http.createServer((req,res)=>{let rel;try{rel=decodeURIComponent(new URL(req.url
    catch{res.writeHead(400);res.end();}});
   return;
  }
- if(rel==='/model-version'){modelVersion().then(v=>{res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(v));});return;}
+ if(rel==='/model-version'){modelVersion().then(v=>{res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify({...v,hasPhotoFolder:!!photoDir}));});return;}
  if(rel.startsWith('/local-photos/')){
   const name=rel.slice('/local-photos/'.length);
   if(!photoDir||!name||/[\\/]/.test(name)||name.startsWith('.')||!['.jpg','.jpeg','.png','.webp','.json'].includes(path.extname(name).toLowerCase())){res.writeHead(404);res.end('Not found');return;}

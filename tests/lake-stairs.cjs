@@ -24,9 +24,24 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
    const hit=new THREE.Raycaster(new THREE.Vector3(x,expected+1.6,z),new THREE.Vector3(0,-1,0),0,6).intersectObjects([h.landscape,h.scene.getObjectByName('Ground')],true)[0];
    out.push({name,i,x,z,expected,actual:hit?.point.y,support:h.supportY(x,z,expected),expectedSupport:expected-(high-low)/n/2,object:hit?.object.name});
   }
-  return {water:h.scene.getObjectByName('Reflective lake water').position.y,treads:out};
+  // A ray just above the water must hit the FRONT of each landing or flight.
+  // The rear retaining wall alone can hide hollow stairs in a plan view.
+  const water=h.scene.getObjectByName('Reflective lake water').position.y;
+  const sides=[];
+  for(const [name,x,z,dx,dz,face] of [
+   ['bathing steps',17.4,-17,0,1,-10.7],['connecting path',21,-17,0,1,-10.7],
+   ['connecting path',24,-17,0,1,-10.7],['arcade steps',28.35,-17,0,1,-10.7],
+   ['opposite bank',13.25,-27,0,-1,-32.46],['far corner',-2.3,-27,0,-1,-32.05],
+   ['east steps',41,-22.15,1,0,47.26],['west steps',3,-21.5,-1,0,-1.5],
+  ]){
+   const origin=new THREE.Vector3(x,water+.15,z),dir=new THREE.Vector3(dx,0,dz);
+   const hit=new THREE.Raycaster(origin,dir,0,10).intersectObject(h.landscape,true)[0];
+   sides.push({name,x,z,face,actual:dx?hit?.point.x:hit?.point.z});
+  }
+  return {water,treads:out,sides};
  });
  assert.equal(result.water,-2.1);
  for(const r of result.treads){assert.ok(Math.abs(r.actual-r.expected)<3.5e-3,`Covered tread: ${JSON.stringify(r)}`); /* a landing may lap a top tread by 2 mm so the two do not flicker */assert.ok(r.support>=r.expectedSupport-1e-4&&r.support<=r.expected+3.5e-3,`Support mismatch: ${JSON.stringify(r)}`);}
- console.log(JSON.stringify({passed:true,water:result.water,treads:result.treads.length}));
+ assert.deepEqual(result.sides.filter(r=>!(Math.abs(r.actual-r.face)<.01)),[],'Daylight under lake masonry');
+ console.log(JSON.stringify({passed:true,water:result.water,treads:result.treads.length,waterline:result.sides.length}));
 }finally{await browser.close();}})();

@@ -193,42 +193,40 @@ export function buildHouse(K) {
   {const oxide=K.M.red.clone();oxide.color.set('#b99d9f');oxide.roughness=.54;
    floor('East passage and stair base',9.65,12,4.7,12,F,oxide);}
   floor('Rear veranda',-.55,16.25,17.7,3.5,F+.003,greyCement); // 3 mm proud: its ends overlap the side passages' floors and flickered
-  const dampCourt=mat('earth').clone();dampCourt.color.set('#b08774');dampCourt.roughness=.80; // 14.44.09 / 14.48.07 / courtyard.jpg: wet red laterite, not grey-green
-  floor('Damp courtyard soil',-.55,10.25,15.7,8.5,.035,dampCourt,.08);
-  // At 4:34 the camera looks down a strip of bare earth between the shrine
-  // ledge and the blue rail. Keep the wetter photo-era growth at its margins.
-  const eastCourtGrowth=x=>THREE.MathUtils.smoothstep(Math.abs(x-4.1),1.28,1.92);
-  // 6:48–6:51 shows a broad worn strip facing the west plinth, with growth at the stair wall.
-  const westCourtGrowth=(x,z)=>{
-    const length=THREE.MathUtils.smoothstep(z,6.10,6.95)*(1-THREE.MathUtils.smoothstep(z,10.85,12.00));
-    const width=1-THREE.MathUtils.smoothstep(Math.abs(x+3.89),.62,1.04);
-    return 1-.95*length*width;
-  };
-  // 14.30.57 / 14.31.01 / 14.44.09: the court is green with weeds; the red soil shows only along the worn
-  // paths, under the lean-tos and before the rear fence. One painted map over the whole court top.
-  if(typeof document!=='undefined'){const W=1024,H=554,cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');
-    let n=140911;const r=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-    c.fillStyle='#86523f';c.fillRect(0,0,W,H);
-    for(let i=0;i<700;i++){c.fillStyle=r()<.6?`rgba(92,52,40,${.10+r()*.2})`:`rgba(176,124,100,${.06+r()*.12})`;c.beginPath();c.ellipse(r()*W,r()*H,4+r()*26,3+r()*14,r()*3,0,7);c.fill();}
-    const near=(v,centre,half)=>Math.min(1,Math.abs(v-centre)/half);
-    const greens=['78,116,66','100,138,82','116,152,96','62,100,54','90,126,74'];
-    for(let i=0;i<44000;i++){const px=r()*W,py=r()*H,x=-8.4+px/W*15.7,z=6+py/H*8.5;
-      let d=.93;
-      d*=.12+.88*near(x,3.25,.75);
-      if(x<-2.7){d*=.15+.85*near(x,-3.7,.7);d*=.2+.8*near(z,10.8,.7);}
-      d*=.15+.85*Math.min(1,Math.max(0,(z-6.1)/.9));
-      if(z<7.7&&x<-2.3)d*=.35;
-      d*=eastCourtGrowth(x);
-      d*=.3+.7*Math.min(1,Math.max(0,(14.4-z)/.6));
-      if(r()>d)continue;
-      const cover=westCourtGrowth(x,z);
-      const q=2.5+r()*6.5,gr=c.createRadialGradient(px,py,0,px,py,q);gr.addColorStop(0,`rgba(${greens[i%5]},${cover*(.55+r()*.4)})`);gr.addColorStop(1,`rgba(${greens[i%5]},0)`);c.fillStyle=gr;c.fillRect(px-q,py-q,2*q,2*q);
-      if(i%2){c.fillStyle=`rgba(${i%4===1?'44,78,32':'150,176,96'},${cover*(.25+r()*.3)})`;c.beginPath();c.ellipse(px+r()*8-4,py+r()*8-4,1+r()*2.5,.6+r()*1.2,r()*3,0,7);c.fill();}}
-    const cover=new THREE.CanvasTexture(cv);cover.colorSpace=THREE.SRGBColorSpace;cover.anisotropy=8;
-    const coverMat=new THREE.MeshStandardMaterial({name:'court weed cover',map:cover,roughness:.95});
-    const soil=g.children.at(-1),sp=soil.geometry.attributes.position,sn=soil.geometry.attributes.normal,su=soil.geometry.attributes.uv;
-    for(let i=0;i<sp.count;i++)if(sn.getY(i)>.5)su.setXY(i,(sp.getX(i)+7.85)/15.7,1-(sp.getZ(i)+4.25)/8.5);
-    soil.material=[dampCourt,dampCourt,coverMat,dampCourt,dampCourt,dampCourt];}
+  const dampCourt=mat('earth').clone();dampCourt.color.set('#a8806d');dampCourt.roughness=.88;
+  const courtSoilY=.035;
+  floor('Damp courtyard soil',-.55,10.25,15.7,8.5,courtSoilY,dampCourt,.08);
+  const courtSmooth=THREE.MathUtils.smoothstep;
+  const plantedStrip={minX:-5.045,maxX:-4.24,minZ:7.0,maxZ:10.01};
+  function courtGrowth(x,z,variation=0){
+    const approach=courtSmooth(z,6.31,6.94)*(1-courtSmooth(z,13.80,14.38));
+    const across=courtSmooth(Math.abs(z-10.8+variation),.54,.85);
+    const westPath=courtSmooth(Math.abs(x+3.70+variation),.54,.87);
+    const eastPath=courtSmooth(Math.abs(x-4.1+variation),1.23,1.86);
+    const crossing=courtSmooth(Math.abs(z-6.85),.31,.72);
+    let cover=approach*across*crossing*(x<-2.69?westPath:eastPath);
+    if(x>-2.70&&x<2.70&&z<10.70)cover=0;
+    if(x> -6.29&&x< -5.06&&z>6.47&&z<12.24)cover=0;
+    return cover;
+  }
+  // One granular soil surface beneath the plants. Weathering follows the worn paths
+  // and damp planted edges, with no overlapping disks or turf polygons.
+  {const landMix=THREE.MathUtils.lerp;
+   const map=K.weatheredMap(140911,(u,v,noise,grain)=>{
+     const x=-8.4+15.7*u,z=6+8.5*v;
+     const broad=noise(17,11),flecks=noise(125,78),gravel=noise(204,136);
+     const cover=courtGrowth(x,z,noise(30,23)*.12);
+     const moss=cover*courtSmooth(.45+noise(43,29)*.48+broad*.35,.19,.83);
+     const wet=12*broad+9*flecks,grit=grain*7+Math.max(0,gravel-.44)*67;
+     return [landMix(128+wet,70+20*broad,moss)+grit,
+       landMix(89+wet,83+21*broad,moss)+grit,
+       landMix(71+wet,48+12*broad,moss)+grit*.81];
+   },768,416);
+   const coverMat=new THREE.MeshStandardMaterial({name:'court weed cover',map,bumpMap:map,bumpScale:.012,roughness:.88});
+   const soil=g.children.at(-1),sp=soil.geometry.attributes.position,sn=soil.geometry.attributes.normal,su=soil.geometry.attributes.uv;
+   for(let i=0;i<sp.count;i++)if(sn.getY(i)>.5)su.setXY(i,(sp.getX(i)+7.85)/15.7,1-(sp.getZ(i)+4.25)/8.5);
+   soil.material=[dampCourt,dampCourt,coverMat,dampCourt,dampCourt,dampCourt];
+  }
   const plinthFace=mat('plaster').clone();plinthFace.color.set('#9d8a73');
   // Lowered central entrance with paired raised sitting platforms.
   // Entrance photos show raised seating against the room wall, with a lower
@@ -1016,7 +1014,10 @@ export function buildHouse(K) {
 
   // Posts and exposed timber run continuously around the inner verandas.
   for(const x of [-6.4,-3.8,-1.55,1.55,5.6,8.7]) {
-    K.column(g,'Front veranda slender outer column',x,-.88,F,2.45,.145,verandaTimber);
+    const column=K.column(g,'Front veranda slender outer column',x,-.88,F,2.45,.145,verandaTimber);
+    // Keep the timber feet behind the plinth face so they do not break through its plaster.
+    for(const part of column.children)
+      if(part.name.endsWith(' foot')||part.name.endsWith(' base'))part.scale.z=.84;
     for(let j=0;j<10;j++){
       const a=j*Math.PI/5;
       K.beam(g,'Outer column fine fluting',[x+Math.sin(a)*.138,.75,-.88+Math.cos(a)*.138],[x+Math.sin(a)*.116,2.35,-.88+Math.cos(a)*.116],.012,verandaTimber);
@@ -1660,86 +1661,200 @@ export function buildHouse(K) {
   for(const x of [-.58,.58])K.box(entryRoof,'Entrance fluorescent end socket',x,3.425,5.522,.038,.098,.055,fittingPaint);
   K.box(entryRoof,'Entrance fluorescent old ballast',-.13,3.48,5.522,.17,.048,.055,shrineTimber);
   for(const x of [-.20,.45])K.beam(entryRoof,'Entrance fluorescent hanging wire',[x,3.54,5.565],[x,3.493,5.493],.005,'black');
-  // Tulsi pedestal is left of the projecting shrine, as in the plan.
-  const tulsiStone=new THREE.MeshStandardMaterial({color:'#5b5347',roughness:.98,bumpMap:mat('stone').map,bumpScale:.018});
-  // 14.52.16 / 14.48.31 / courtyard.jpg: a small pedestal (about 0.5 m base, 0.7 m tall) a metre from the shrine plinth.
-  for(const [size,y,h] of [[.50,.10,.12],[.36,.37,.42],[.48,.65,.14]]) {
-    b('Tulsi dark weathered stone pedestal',-4.45,y,8.0,size,h,size,tulsiStone,true);
-  }
-  b('Tulsi earth in planter',-4.45,.725,8,.40,.04,.40,'earth');
-  K.cylinder(g,'Tulsi main stem',-4.45,1.08,8,.008,.016,.70,'wood',7);
-  const leaves=[];
-  for(let i=0;i<70;i++) {
-    const a=i*2.3999,r=.05+(i%7)*.02,y=.95+(i%21)*.022;
-    leaves.push({x:-4.45+Math.cos(a)*r,y,z:8+Math.sin(a)*r,rx:.25+i*.3,rz:a});
-    if(i%12===0)K.beam(g,'Tulsi twig',[-4.45,y-.1,8],[-4.45+Math.cos(a)*r,y,8+Math.sin(a)*r],.006,'wood');
-  }
-  const leafmesh=new THREE.InstancedMesh(new THREE.SphereGeometry(1,7,4),mat('leaf'),leaves.length);
+  // The mature Tulsi and layered planting beside the stair are visible in courtyard.jpg.
   const helper=new THREE.Object3D();
-  leaves.forEach((p,i)=>{helper.position.set(p.x,p.y,p.z);helper.rotation.set(p.rx,0,p.rz);helper.scale.set(.034,.010,.056);helper.updateMatrix();leafmesh.setMatrixAt(i,helper.matrix);});
-  leafmesh.name='Tulsi leaves';leafmesh.castShadow=true;g.add(leafmesh);
-  // Small moist garden strips soften the open court, leaving its crossed paths clear.
-  const weeds=[];
-  let courtSeed=27092011;
-  const courtRandom=()=>{courtSeed=(Math.imul(courtSeed,1664525)+1013904223)>>>0;return courtSeed/4294967296;};
-  for(let i=0;i<6200;i++){const x=-7.9+courtRandom()*14.6,z=6.4+courtRandom()*7.7;
-    // Leave the observed walking strips and cross-courtyard routes readable.
-    if((x>-2.7&&x<2.7&&z<10.7)||Math.abs(x+3.7)<.6||Math.abs(z-10.8)<.6||Math.abs(z-6.9)<.5||Math.abs(x+5.4)<.65)continue;
-    if(((i*37)%101+.5)/101>eastCourtGrowth(x))continue;
-    weeds.push({x,z,a:i*2.3999});}
-  // Six folded triangles retain pointed leaf silhouettes at a fraction of
-  // the old tiny spheres' cost. Reuse the existing deterministic placements.
-  const weedGeometry=new THREE.BufferGeometry(),weedVertices=[];
-  const weedEdge=[[0,0,-1],[-.82,0,-.48],[-.82,0,.48],[0,0,1],[.82,0,.48],[.82,0,-.48]];
-  for(let i=0;i<6;i++)weedVertices.push(0,.5,0,...weedEdge[i],...weedEdge[(i+1)%6]);
-  weedGeometry.setAttribute('position',new THREE.Float32BufferAttribute(weedVertices,3));weedGeometry.computeVertexNormals();
-  const weedMaterial=mat('leaf').clone();weedMaterial.side=THREE.DoubleSide;
-  const weedMesh=new THREE.InstancedMesh(weedGeometry,weedMaterial,weeds.length);
-  weeds.forEach((p,i)=>{const cover=westCourtGrowth(p.x,p.z);helper.position.set(p.x,.035+(.040+(i%5)*.016)*cover,p.z);helper.rotation.set(0,p.a,.1);helper.scale.set(.033+(i%4)*.012,.018,.055).multiplyScalar(cover);helper.updateMatrix();weedMesh.setMatrixAt(i,helper.matrix);});weedMesh.name='Irregular courtyard ground cover';g.add(weedMesh);
-  // 14.30.57 / 14.31.01: knee-low stems rise above the small ground
-  // leaves in the west court. Keep the established crossing paths open.
-  const uprightWeeds=weeds.filter((p,i)=>i%3===0&&p.x>-5.75&&p.x<-4.4&&p.z>8.6&&Math.abs(p.z-10.8)>.72);
-  const weedStems=new THREE.InstancedMesh(new THREE.CylinderGeometry(.007,.012,1,5),weedMaterial,uprightWeeds.length);
-  const uprightLeaves=new THREE.InstancedMesh(weedGeometry,weedMaterial,uprightWeeds.length*6);
-  uprightWeeds.forEach((p,i)=>{
-    const cover=westCourtGrowth(p.x,p.z),height=(.24+(i%7)*.045)*cover;
-    helper.position.set(p.x,.035+height/2,p.z);helper.rotation.set(0,p.a,0);helper.scale.set(1,height,1);helper.updateMatrix();weedStems.setMatrixAt(i,helper.matrix);
-    for(let tier=0;tier<3;tier++)for(let side=0;side<2;side++){
-      const angle=p.a+tier*.65+side*Math.PI,length=(.08-tier*.013)*cover;
-      helper.position.set(p.x+Math.sin(angle)*length*.72,.035+height*(.38+tier*.24),p.z+Math.cos(angle)*length*.72);
-      helper.rotation.set(-.32,angle,.12);helper.scale.set((.038-tier*.005)*cover,.020*cover,length);helper.updateMatrix();uprightLeaves.setMatrixAt(i*6+tier*2+side,helper.matrix);
-    }
-  });
-  weedStems.name='West courtyard upright weed stems';uprightLeaves.name='West courtyard paired weed leaves';g.add(weedStems,uprightLeaves);
-  const gardenLeaves=[];
-  for(const [cx,cz] of [[-7.4,7.5],[-7.4,12.7],[5.9,7.5],[5.9,12.8]]) {
-    for(let i=0;i<26;i++) {
-      const a=i*2.3999,r=.14+(i%5)*.125;
-      gardenLeaves.push({x:cx+Math.cos(a)*r,y:.17+(i%4)*.13,z:cz+Math.sin(a)*r,a});
-    }
-  }
-  // Broad pointed leaves fanning up and outwards from each clump (they were stretched spheres,
-  // which read as green lumps).
-  const garden=new THREE.InstancedMesh(weedGeometry,weedMaterial,gardenLeaves.length);
-  gardenLeaves.forEach((p,i)=>{helper.position.set(p.x,p.y*.8+.06,p.z);helper.rotation.set(-.55-(i%3)*.12,p.a,0,'YXZ');helper.scale.set(.10+(i%3)*.02,.03,.24+(i%4)*.03);helper.updateMatrix();garden.setMatrixAt(i,helper.matrix);});
-  garden.name='Courtyard leafy garden strips';garden.castShadow=true;g.add(garden);
-  // 14.30.57 / 14.31.01: the open court is overgrown with shin- to knee-high grass and weeds, not
-  // bare soil with a few leaves. Tufts of tapered blades stand over the ground cover on the same
-  // deterministic spots, so the walking strips and crossings stay clear.
-  {const blades=[],tris=[];
-   for(let i=0;i<5;i++){const a=i*2.4,dx=Math.cos(a),dz=Math.sin(a),n=blades.length/3;
-     blades.push(-dz*.035,0,dx*.035, dz*.035,0,-dx*.035, dx*.09,.34+(i%3)*.07,dz*.09, dx*.17,.55+(i%3)*.08,dz*.17);tris.push(n,n+1,n+2,n+1,n+3,n+2);}
-   const tuftGeometry=new THREE.BufferGeometry();tuftGeometry.setAttribute('position',new THREE.Float32BufferAttribute(blades,3));tuftGeometry.setIndex(tris);tuftGeometry.computeVertexNormals();
-   const tuftMaterial=new THREE.MeshStandardMaterial({color:'#ffffff',roughness:.95,side:THREE.DoubleSide});
-   // Taller and thicker in the west court (14.30.57); low and patchy beside the God room, where
-   // 14.44.19 / 14.48.07 show mud between the weeds.
-   const spots=weeds.filter((p,i)=>i%3===1&&(p.x<-3||(i*13)%7<4)),tufts=new THREE.InstancedMesh(tuftGeometry,tuftMaterial,spots.length),tint=new THREE.Color();
-   const greens=['#55803a','#6f9644','#86a850','#4b7434','#7a9a4a'];
-   spots.forEach((p,i)=>{const tall=(p.x<-3?.34:.2)+((i*7)%11)/11*(p.x<-3?.42:.24);
-     helper.position.set(p.x,.04,p.z);helper.rotation.set(0,p.a*1.7,0);helper.scale.set(.8+(i%4)*.15,tall,.8+(i%3)*.2).multiplyScalar(westCourtGrowth(p.x,p.z));helper.updateMatrix();tufts.setMatrixAt(i,helper.matrix);
-     tufts.setColorAt(i,tint.set(greens[i%greens.length]));});
-   tufts.name='Courtyard overgrown grass tufts';tufts.receiveShadow=true;g.add(tufts);}
+  {let seed=27092011;
+   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+   const x=-4.45,z=8.0;
+   const stone=new THREE.MeshStandardMaterial({color:'#5b5347',roughness:.98,bumpMap:mat('stone').map,bumpScale:.018});
+   const soil=new THREE.MeshStandardMaterial({color:'#4b3627',roughness:1});
+   for(const [size,y,h] of [[.50,.088,.144],[.36,.37,.42],[.48,.637,.114]])
+     b('Tulsi dark weathered stone pedestal',x,y,z,size,h,size,stone);
+   for(const side of [-1,1]){
+     b('Tulsi planter stone rim',x+side*.215,.719,z,.05,.050,.48,stone);
+     b('Tulsi planter stone rim',x,.719,z+side*.215,.38,.050,.05,stone);
+   }
+   for(const [size,bottom,top] of [[.50,.04,.16],[.36,.16,.58],[.48,.58,.72]])
+     K.blocker(x,z,size,size,bottom,top);
+   b('Tulsi earth in planter',x,.711,z,.38,.030,.38,soil);
 
+   const up=new THREE.Vector3(0,1,0),delta=new THREE.Vector3(),lateral=new THREE.Vector3(),normal=new THREE.Vector3();
+   const orientation=new THREE.Matrix4();
+   const leaf=new THREE.BufferGeometry();
+   leaf.setAttribute('position',new THREE.Float32BufferAttribute([
+     0,0,0, -.17,-.022,.26, .17,-.022,.26, -.27,-.063,.55, .27,-.063,.55,
+     -.15,-.055,.78, .15,-.055,.78, 0,-.13,1, 0,.049,.25, 0,.045,.55, 0,0,.78
+   ],3));
+   leaf.setIndex([0,1,8,0,8,2,1,3,9,1,9,8,8,9,4,8,4,2,3,5,10,3,10,9,9,10,6,9,6,4,5,7,10,10,7,6]);
+   leaf.computeVertexNormals();
+   const leavesMaterial=new THREE.MeshStandardMaterial({roughness:.76,side:THREE.DoubleSide});
+   const stemMaterial=new THREE.MeshStandardMaterial({color:'#5f5a42',roughness:.94});
+   const stemGeometry=new THREE.CylinderGeometry(.63,1,1,5);
+   const vec=(a,y,r)=>new THREE.Vector3(Math.cos(a)*r,y,Math.sin(a)*r);
+   const tulsiLimits={minX:-4.96,maxX:-4.235,minZ:7.43,maxZ:8.52};
+   function rootedLeaf(group,base,angle,lift,length,width,limits){
+     const direction=vec(angle,lift,1).normalize();
+     lateral.crossVectors(up,direction).normalize();
+     normal.crossVectors(direction,lateral);
+     const vertices=leaf.attributes.position;
+     let reach=length;
+     for(let i=0;i<vertices.count;i++){
+       const across=vertices.getX(i)*width,height=vertices.getY(i),forward=vertices.getZ(i);
+       const dx=lateral.x*across+normal.x*height+direction.x*forward;
+       const dz=lateral.z*across+normal.z*height+direction.z*forward;
+       if(dx!==0)reach=Math.min(reach,((dx<0?limits.minX:limits.maxX)-base.x)/dx);
+       if(dz!==0)reach=Math.min(reach,((dz<0?limits.minZ:limits.maxZ)-base.z)/dz);
+     }
+     if(reach<length*.43)return;
+     group.push([base,direction,width*reach,reach]);
+   }
+   function growSideLeaves(group,a,b,angle,positions,size,width,limits){
+     for(const t of positions)for(const side of [-1,1]){
+       rootedLeaf(group,a.clone().lerp(b,t),angle+side*(.80+.27*random()),
+         .18+random()*.53,size*(.78+random()*.38),width,limits);
+     }
+   }
+   function leafInstances(name,data,palette,castShadow){
+     const mesh=new THREE.InstancedMesh(leaf,leavesMaterial,data.length);
+     const tints=palette.map(color=>new THREE.Color(color));
+     data.forEach(([base,direction,width,len],i)=>{
+       normal.crossVectors(direction,lateral.crossVectors(up,direction).normalize());
+       helper.position.copy(base);helper.scale.set(width,len,len);
+       helper.quaternion.setFromRotationMatrix(orientation.makeBasis(lateral,normal,direction));
+       helper.updateMatrix();mesh.setMatrixAt(i,helper.matrix);mesh.setColorAt(i,tints[i%tints.length]);
+     });
+     mesh.name=name;mesh.castShadow=castShadow;mesh.receiveShadow=true;g.add(mesh);
+   }
+   function stemInstances(name,data){
+     const mesh=new THREE.InstancedMesh(stemGeometry,stemMaterial,data.length);
+     data.forEach(([a,b,radius],i)=>{
+       delta.subVectors(b,a);helper.position.copy(a).lerp(b,.5);
+       helper.scale.set(radius,delta.length()+radius*.45,radius);
+       helper.quaternion.setFromUnitVectors(up,delta.normalize());
+       helper.updateMatrix();mesh.setMatrixAt(i,helper.matrix);
+     });
+     mesh.name=name;mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);
+   }
+   const trunk=[[0,.717,0],[-.025,.86,.009],[-.045,1.00,.017],[-.061,1.15,.029],[-.076,1.28,.035],
+     [-.081,1.43,.05],[-.066,1.55,.07],[-.071,1.663,.11]].map(([dx,y,dz])=>new THREE.Vector3(x+dx,y,z+dz));
+   const tulsiStems=[],tulsiLeaves=[];
+   for(let i=1;i<trunk.length;i++)tulsiStems.push([trunk[i-1],trunk[i],.015-i*.00148]);
+   for(const [node,count] of [[1,2],[2,3],[3,3],[4,3],[5,3],[6,3]]){
+     const start=trunk[node];
+     for(let i=0;i<count;i++){
+       const angle=node*2.16+i*Math.PI*2/count+(random()-.5)*.34;
+       const spread=(.116+.17*Math.sin(node*Math.PI/7))*(.82+random()*.31);
+       const rise=.066+random()*.11;
+       const bend=start.clone().add(vec(angle,rise*.42,spread*.58));
+       const tip=start.clone().add(vec(angle+.11,rise,spread));
+       tip.x=THREE.MathUtils.clamp(tip.x,tulsiLimits.minX+.062,tulsiLimits.maxX-.048);
+       tulsiStems.push([start,bend,.0061],[bend,tip,.0037]);
+       growSideLeaves(tulsiLeaves,start,bend,angle,[.42,.83],.071,.94,tulsiLimits);
+       growSideLeaves(tulsiLeaves,bend,tip,angle+.1,[.29,.65,.91],.074,.96,tulsiLimits);
+       for(const sign of [-1,1]){
+         const fork=tip.clone().add(vec(angle+sign*.92,.041,.058));
+         fork.x=THREE.MathUtils.clamp(fork.x,tulsiLimits.minX+.04,tulsiLimits.maxX-.03);
+         tulsiStems.push([tip,fork,.0029]);
+         growSideLeaves(tulsiLeaves,tip,fork,angle+sign*.92,[.48,.88],.052,.94,tulsiLimits);
+       }
+     }
+   }
+   for(const [offset,slant] of [[-.025,1],[.036,-1]]){
+     const base=new THREE.Vector3(x+offset,.717,z+.022*slant);
+     const middle=base.clone().add(new THREE.Vector3(-.118,.29,.092*slant));
+     const crown=middle.clone().add(new THREE.Vector3(-.049,.30+.08*slant,.084*slant));
+     tulsiStems.push([base,middle,.0076],[middle,crown,.0048]);
+     for(let i=0;i<5;i++){
+       const angle=slant*1.04+i*2.40;
+       const start=middle.clone().lerp(crown,(i+.38)/5);
+       const tip=start.clone().add(vec(angle,.057+random()*.078,.074+random()*.054));
+       tip.x=THREE.MathUtils.clamp(tip.x,tulsiLimits.minX+.041,tulsiLimits.maxX-.041);
+       tip.z=THREE.MathUtils.clamp(tip.z,tulsiLimits.minZ+.045,tulsiLimits.maxZ-.045);
+       tulsiStems.push([start,tip,.0028]);
+       growSideLeaves(tulsiLeaves,start,tip,angle,[.30,.54,.79,.93],.064,.96,tulsiLimits);
+     }
+   }
+   stemInstances('Tulsi dense branching stems',tulsiStems);
+   leafInstances('Tulsi paired shaped leaves',tulsiLeaves,['#49652e','#5f7d37','#688742','#466730','#799455'],true);
+
+   // Narrow rooted shrubs and arching leaves are concentrated behind the planter.
+   // Keep the stair, rose cloth, and through-route clear at their original positions.
+   const bedStems=[],bedLeaves=[];
+   for(const [rootX,rootZ,height] of [[-4.90,7.43,.45],[-4.86,8.47,.72],[-4.86,8.96,.91],[-4.96,9.49,.96],[-4.67,9.65,.51]]){
+     const root=new THREE.Vector3(rootX,courtSoilY-.002,rootZ);
+     const center=root.clone().add(new THREE.Vector3(.055,height*.60,.015));
+     const tip=center.clone().add(new THREE.Vector3(.036,height*.40,.021));
+     bedStems.push([root,center,.012],[center,tip,.006]);
+     for(let k=0;k<7;k++){
+       const angle=k*2.39996+rootX;
+       const base=k<3?root.clone().lerp(center,.46+k*.17):center.clone().lerp(tip,(k-2)*.20);
+       const end=base.clone().add(vec(angle,.085+random()*.14,.11+random()*.055));
+       end.x=THREE.MathUtils.clamp(end.x,plantedStrip.minX+.03,plantedStrip.maxX-.048);
+       end.z=THREE.MathUtils.clamp(end.z,plantedStrip.minZ+.052,plantedStrip.maxZ-.052);
+       bedStems.push([base,end,.0042]);
+       growSideLeaves(bedLeaves,base,end,angle,[.35,.65,.95],.117,.94,plantedStrip);
+     }
+   }
+   stemInstances('Rooted courtyard garden stems',bedStems);
+   leafInstances('Courtyard leafy wall-side beds',bedLeaves,['#3b5e33','#3d6233','#52743e','#627d48','#486c3a'],true);
+
+   // The broader ribbed leaves rise from the soil in clumps, then arch back down.
+   const curving=new THREE.BufferGeometry(),ribbon=[],ribbonI=[];
+   const bladeProfile=[[.003,0,0],[.012,.29,.09],[.027,.52,.18],[.104,.73,.28],[.19,.86,.40],
+     [.24,.92,.52],[.223,.923,.63],[.166,.84,.75],[.096,.73,.87],[.004,.60,1]];
+   for(const [i,[width,y,forward]] of bladeProfile.entries()){
+     ribbon.push(-width,y-.015,forward,0,y+.034,forward+.003,width,y-.015,forward);
+     if(i<bladeProfile.length-1){const a=i*3,b=a+3;ribbonI.push(a,b,a+1,a+1,b,b+1,a+1,b+1,a+2,a+2,b+1,b+2);}
+   }
+   curving.setAttribute('position',new THREE.Float32BufferAttribute(ribbon,3));
+   curving.setIndex(ribbonI);curving.computeVertexNormals();
+   const leafFans=[];
+   for(const [bx,bz,h] of [[-4.92,7.25,.47],[-4.90,7.77,.68],[-4.86,8.61,.79],[-4.87,9.25,.56],[-4.75,9.82,.43]]){
+     const limits=plantedStrip;
+     for(let i=0;i<10;i++){
+       const angle=i*2.39996+bz*.51,dx=Math.sin(angle),dz=Math.cos(angle);
+       const size=.10+random()*.15,x=bx+(random()-.5)*.086,z=bz+(random()-.5)*.11;
+       const allowed=Math.min(.25+random()*.23,
+         ((dx<0?limits.minX:limits.maxX)-x)/dx-size*.25,
+         ((dz<0?limits.minZ:limits.maxZ)-z)/dz-size*.25);
+       if(allowed>.047)leafFans.push({x,z,angle,length:allowed,size,height:h*(.60+random()*.51)});
+     }
+   }
+   const fans=new THREE.InstancedMesh(curving,leavesMaterial,leafFans.length);
+   const fanTints=['#64864d','#709453','#517745','#789657','#5b8048'].map(color=>new THREE.Color(color));
+   leafFans.forEach((p,i)=>{
+     helper.position.set(p.x,courtSoilY-.004,p.z);helper.scale.set(p.size,p.height,p.length);
+     helper.rotation.set(0,p.angle,0);helper.updateMatrix();fans.setMatrixAt(i,helper.matrix);
+     fans.setColorAt(i,fanTints[i%fanTints.length]);
+   });
+   fans.name='Courtyard rooted arching broad leaves';fans.castShadow=true;fans.receiveShadow=true;g.add(fans);
+
+   // Small leaf clusters are rooted in the same soil, with gaps along the walking strips.
+   const low=[],covered=(x,z,r)=>[[x,z],[x-r,z],[x+r,z],[x,z-r],[x,z+r]]
+     .every(([px,pz])=>courtGrowth(px,pz)>.23);
+   for(let i=0;i<4150;i++){
+     const x=-8.13+random()*15.05,z=6.51+random()*7.70;
+     const size=.42+random()*.61,mass=courtGrowth(x,z);
+     if(mass*.73<random()||!covered(x,z,.18*size)||Math.hypot(x+4.45,z-8)<.31+size*.10)continue;
+     low.push([x,z,size,.068+random()*.15,random()*Math.PI*2]);
+   }
+   const blades=[],tris=[];
+   for(let i=0;i<5;i++){
+     const a=i*2.39996,dx=Math.sin(a),dz=Math.cos(a),n=blades.length/3;
+     blades.push(0,0,0,.061*dz,.27,-.061*dx,dx*.09,.58+(i%3)*.13,dz*.09,-.043*dz,.31,.043*dx);
+     tris.push(n,n+1,n+2,n,n+2,n+3);
+   }
+   const cover=new THREE.BufferGeometry();
+   cover.setAttribute('position',new THREE.Float32BufferAttribute(blades,3));cover.setIndex(tris);cover.computeVertexNormals();
+   const lowPlants=new THREE.InstancedMesh(cover,leavesMaterial,low.length);
+   const groundTints=['#536f39','#648046','#465d32','#637a3e','#587844'].map(color=>new THREE.Color(color));
+   low.forEach(([x,z,size,height,angle],i)=>{
+     helper.position.set(x,courtSoilY-.002,z);helper.scale.set(size,height*size,size);
+     helper.rotation.set(0,angle,0);helper.updateMatrix();
+     lowPlants.setMatrixAt(i,helper.matrix);lowPlants.setColorAt(i,groundTints[i%groundTints.length]);
+   });
+   lowPlants.name='Courtyard wall-edge and ground foliage';lowPlants.receiveShadow=true;g.add(lowPlants);
+  }
   // 14.48.31 and 14.52.16 resolve the stair's direction: it runs along
   // the Tulsi side of the shrine, rising toward the upper front range.
   // 14.52.16 / 14.46.10 / 14.48.31: the stair stands only about two metres from the God room's plinth
@@ -1855,29 +1970,32 @@ export function buildHouse(K) {
   // 14.48.31 / 14.46.10 (west) and 14.44.14 / 14.44.09 (east): rusty corrugated-iron lean-to roofs
   // cover the court's two front pockets, from under the upper floor down to a low eave, so the front
   // range behind them reads dark. Sizes from the photographs; the framing under them is not visible.
-  {const rust=new THREE.MeshStandardMaterial({color:'#74524a',roughness:1,side:THREE.DoubleSide}); // 14.44.09: pale pinkish rust; kept a step darker because it rendered pale in the game
-   const zinc=new THREE.MeshStandardMaterial({color:'#96928a',roughness:.88,side:THREE.BackSide});
-   const eastRust=rust.clone();eastRust.side=THREE.FrontSide;
+  {const rust=new THREE.MeshStandardMaterial({color:'#74524a',roughness:1});
+   const zinc=new THREE.MeshStandardMaterial({color:'#96928a',roughness:.88});
+   const clockCanopyMaterials=[rust,rust,rust,rust,rust,zinc];
    for(const [x0,x1,z0,z1,y0,y1] of [[-5.05,-2.35,5.95,7.45,3.10,2.25],[2.35,7.25,5.95,7.75,3.65,3.05]]){
-     // The clock-side sheet meets the upper storey. From the hall its grey
-     // underside frames the top of the stone posts and the opposite veranda.
      const east=x0>0;
-     const w=x1-x0,run=z1-z0,drop=y0-y1,len=Math.hypot(run,drop);
-     const geo=new THREE.PlaneGeometry(w,len,Math.round(w/.0225),1),gp=geo.attributes.position;
-     for(let i=0;i<gp.count;i++)gp.setZ(i,(east?.013:.03)*Math.cos(gp.getX(i)*Math.PI/.045));
+     const w=x1-x0,run=z1-z0,drop=y0-y1,len=Math.hypot(run,drop),thickness=.004;
+     // A closed sheet keeps the rusty top and exposed zinc underside distinct through export.
+     const geo=new THREE.BoxGeometry(w,len,thickness,Math.round(w/.0225),1,1),gp=geo.attributes.position;
+     for(let i=0;i<gp.count;i++){
+       const ripple=(east?.013:.03)*Math.cos(gp.getX(i)*Math.PI/.045);
+       gp.setZ(i,gp.getZ(i)+ripple-thickness/2);
+     }
      geo.computeVertexNormals();
-     const sheet=new THREE.Mesh(geo,east?eastRust:rust);sheet.name='Courtyard rusty corrugated lean-to roof';
+     const sheet=new THREE.Mesh(geo,east?clockCanopyMaterials:rust);
+     sheet.name='Courtyard rusty corrugated lean-to roof';
      sheet.rotation.x=-Math.PI/2+Math.atan2(drop,run);sheet.position.set((x0+x1)/2,(y0+y1)/2,(z0+z1)/2);
      sheet.castShadow=sheet.receiveShadow=true;g.add(sheet);K.roofs.push(sheet);
-     if(east){
-       const underside=new THREE.Mesh(geo,zinc);underside.name='Clock-side canopy zinc underside';
-       underside.receiveShadow=true;sheet.add(underside);
-     }
-     K.beam(g,'Courtyard lean-to eave timber',[x0,y1-.07,z1-.06],[x1,y1-.07,z1-.06],.07,shrineTimber,.09);
-     K.beam(g,'Courtyard lean-to wall timber',[x0,y0-.07,z0+.04],[x1,y0-.07,z0+.04],.07,shrineTimber,.09);
+
+     const eaveZ=z1-.06,wallZ=z0+.04;
+     const timberHeight=z=>y0-(z-z0)*drop/run-.048;
+     const eaveY=timberHeight(eaveZ),wallY=timberHeight(wallZ);
+     K.beam(g,'Courtyard lean-to eave timber',[x0,eaveY,eaveZ],[x1,eaveY,eaveZ],.07,shrineTimber,.09);
+     K.beam(g,'Courtyard lean-to wall timber',[x0,wallY,wallZ],[x1,wallY,wallZ],.07,shrineTimber,.09);
      for(const x of [x0+.12,x1-.12]){
        const foot=east&&x<3?1.008:F; // on the shrine ledge or the veranda plinth
-       K.beam(g,'Courtyard lean-to slender prop',[x,foot,z1-.06],[x,y1-.1,z1-.06],.05,shrineTimber);
+       K.beam(g,'Courtyard lean-to slender prop',[x,foot,eaveZ],[x,eaveY-.033,eaveZ],.05,shrineTimber);
      }
    }}
   // VCD 4:34: the laundry crosses the shaded hall mouth. The middle is
@@ -2087,11 +2205,53 @@ export function buildHouse(K) {
   // A dark timber soffit conceals the red underside of the upper balcony slab.
   K.box(porchRoof,'Veranda timber ceiling underside',0,3.59,1.05,11.35,.035,2.04,verandaTimber);
   for(let x=-5.5;x<5.6;x+=.27)K.box(porchRoof,'Veranda close ceiling board joint',x,3.568,1.05,.012,.012,2.04,'black');
-  const blade=new THREE.BufferGeometry();blade.setAttribute('position',new THREE.Float32BufferAttribute([-.5,0,0,.5,0,0,-.22,.55,.17,.22,.55,.17,.10,1,.55],3));blade.setIndex([0,1,2,1,3,2,2,3,4]);blade.computeVertexNormals();
-  const roofGrowth=new THREE.InstancedMesh(blade,new THREE.MeshStandardMaterial({color:'#b5a67c',roughness:1,side:THREE.DoubleSide}),5200); // house-front.jpg / 15.23.35: a thick mat of dry grass over most of the awning
-  const growthPose=new THREE.Object3D();
-  for(let i=0;i<5200;i++){const x=-7.45+((i*173)%5197)/5197*(porchEndX+7.45-.3),z=porchEaveZ+.3+((i*317)%5189)/5189*(2.67+(-1.25-porchEaveZ));const dense=Math.sin(x*1.45+z*2.5)+Math.sin(x*.71-z*4)>(x>-4.5?-.75:.1);growthPose.position.set(x,porchHeight(z)+.035,z);growthPose.rotation.set(.15,i*2.3999,.25*Math.sin(i));growthPose.scale.set(dense?.03+(i%5)*.008:.012+(i%5)*.004,dense?.20+(i%9)*.028:.025,.18);if(z>-.02){growthPose.position.set(x,3.72,.42);growthPose.scale.setScalar(.001);} /* blades behind the balcony front (z 0) are parked inside the slab: up to 0.4 m tall, they grew through the balcony floor */growthPose.updateMatrix();roofGrowth.setMatrixAt(i,growthPose.matrix);}
-  roofGrowth.name='Dry grass and moss on the lower tiled awning';porchRoof.add(roofGrowth);
+  // house-front.jpg: low, patchy tangles run across the tiles, with bare stretches between them.
+  {const patches=[[-6.0,-.90,1.60,.48,.94],[-3.7,-.49,1.24,.29,.61],
+     [-.4,-1.05,1.25,.41,.45],[2.2,-.93,1.97,.53,.94],[5.3,-.54,1.48,.34,.85],[7.3,-.98,1.14,.44,.81]];
+   let seed=817233;
+   const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+   const positions=[],colors=[];
+   const tints=['#a8977c','#b0a083','#9d8c72','#8d7b5e','#b0a487'].map(color=>new THREE.Color(color));
+   for(const tile of porchTileRows){
+     if(tile.z< -1.58||tile.z> -.16)continue;
+     let density=0;
+     for(const [x,z,w,d,weight] of patches)
+       density=Math.max(density,weight*Math.exp(-(((tile.x-x)/w)**2+((tile.z-z)/d)**2)));
+     const count=Math.floor((9+random()*35)*density);
+     for(let i=0;i<count;i++){
+       // Sample the same piecewise planar tile profile as tilesOnSlope for an anchored root.
+       const u=.09+random()*.82,v=.11+random()*.78;
+       const col=Math.min(7,Math.floor(u*8)),row=Math.min(2,Math.floor(v*3));
+       const a=u*8-col,b=v*3-row;
+       const ripple=.012*((1-a)*Math.cos(col*Math.PI/2)+a*Math.cos((col+1)*Math.PI/2));
+       const h=ripple+(row===0?.016*(1-b):0),tz=(v-.5)*.40;
+       const x=tile.x+(u-.5)*.255,z=tile.z+Math.cos(tile.angle)*tz-Math.sin(tile.angle)*h;
+       const y=tile.y+.025+Math.sin(tile.angle)*tz+Math.cos(tile.angle)*h;
+       const angle=random()*Math.PI*2,length=.068+random()*.174,width=.006+random()*.005;
+       const lift=.024+random()*.072,bend=(random()-.5)*.11;
+       const dx=Math.cos(angle),dz=Math.sin(angle);
+       const color=tints[Math.floor(random()*tints.length)];
+       const point=t=>{
+         const px=x+dx*length*t-dz*bend*t*t,pz=z+dz*length*t+dx*bend*t*t;
+         return [px,y+porchHeight(pz)-porchHeight(z)+lift*Math.sin(Math.PI*t*.89),pz];
+       };
+       for(let j=0;j<3;j++){
+         const t0=j/3,t1=(j+1)/3,p=point(t0),q=point(t1);
+         const pW=width*(1-.88*t0),qW=width*(1-.88*t1);
+         const pL=[p[0]-dz*pW,p[1],p[2]+dx*pW],pR=[p[0]+dz*pW,p[1],p[2]-dx*pW];
+         const qL=[q[0]-dz*qW,q[1],q[2]+dx*qW],qR=[q[0]+dz*qW,q[1],q[2]-dx*qW];
+         positions.push(...pL,...qR,...pR,...pL,...qL,...qR);
+         for(let k=0;k<6;k++)colors.push(color.r,color.g,color.b);
+       }
+     }
+   }
+   const growth=new THREE.BufferGeometry();
+   growth.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+   growth.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));
+   growth.computeVertexNormals();
+   const strands=new THREE.Mesh(growth,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1,side:THREE.DoubleSide}));
+   strands.name='Dry grass and moss on the lower tiled awning';strands.receiveShadow=true;porchRoof.add(strands);
+  }
   K.hipRoof(g,'West range tiled roof',-10.18,12.0,4.6,13.1,3.62,1.12);
   const rearRoof=K.hipRoof(g,'Rear veranda tiled roof',-.50,16.38,18.2,4.25,3.64,1.05);
   // 14.46.04 / 14.48.11: overlapping worn courses and dry grass on the
@@ -2240,7 +2400,9 @@ export function buildHouse(K) {
   // house's east wall (x 11.975) rather than through the upstairs floor; only a low strip of the
   // lane slope continues in front of the upper bay, where the old fascia stopped (x 9.28).
   const wingRoof=new THREE.Group();wingRoof.name='Temple-side wing hipped tiled roof';g.add(wingRoof);K.roofs.push(wingRoof);
-  {const xe=wingX1+1.0,zl=wingZ0-.95,zr=wingZ1+.95,eave=2.42,ridge=5.02,inset=Math.min((zr-zl)*.45,(xe-9.28)*.4);
+  const wingEaveX=wingX1+1.0,wingEaveNear=wingZ0-.95,wingEaveFar=wingZ1+.95,wingEaveY=2.42,wingRidgeY=5.02;
+  const wingHipInset=Math.min((wingEaveFar-wingEaveNear)*.45,(wingEaveX-9.28)*.4);
+  {const xe=wingEaveX,zl=wingEaveNear,zr=wingEaveFar,eave=wingEaveY,ridge=wingRidgeY,inset=wingHipInset;
    const V={A:[9.28,eave,zl],A2:[11.975,eave,zl],B:[xe,eave,zl],C:[xe,eave,zr],D:[11.975,eave,zr],W:[11.975,ridge,wingCz],E:[xe-inset,ridge,wingCz],S1:[9.28,3.79,.175],S2:[11.975,3.79,.175]};
    const pos=[],uv=[];for(const f of [['A2','B','E'],['A2','E','W'],['A','A2','S2'],['A','S2','S1'],['C','D','W'],['C','W','E'],['B','C','E']]){
      // Wind every face so its normal points up: the game shades by the true normal and showed this roof black.
@@ -2251,19 +2413,129 @@ export function buildHouse(K) {
    const mesh=new THREE.Mesh(geo,tiles);mesh.name='Temple-side wing hipped tiled roof tiles';mesh.castShadow=mesh.receiveShadow=true;wingRoof.add(mesh);
    for(const [a,c] of [['A','B'],['B','C'],['C','D']])K.beam(wingRoof,'Temple-side wing hipped tiled roof fascia',[V[a][0],eave-.095,V[a][2]],[V[c][0],eave-.095,V[c][2]],.15,'wood',.12);
    K.beam(wingRoof,'Temple-side wing hipped tiled roof ridge',[V.W[0],ridge+.025,V.W[2]],[V.E[0],ridge+.025,V.E[2]],.15,'tile',.17);}
-  // Closed, weathered wooden door faces the temple; no invented room behind it.
-  b('Temple-facing block worn door jamb',wingX1+.03,1.18,1.5,.09,2.0,1.08,'paleStone');
-  b('Temple-facing block closed timber door',wingX1+.09,1.1,1.5,.045,1.8,.82,'wood');
-  for(const z of [1.15,1.33,1.50,1.67,1.84])detail(wingX1+.12,1.1,z,.022,1.75,.022,dampBase);
-  b('Temple-facing block door threshold',wingX1+.12,.19,1.5,.38,.10,1.12,'stone');
-  b('Temple-facing block stone boundary post',wingX1+2.1,.875,wingZ0+.7,.42,1.75,.22,new THREE.MeshStandardMaterial({color:'#3b3a35',roughness:1}),true); // 14.59.36 / 15.26.49: a dark slab about 1.75 m tall standing 2 m off the wing end
-  const tarp=new THREE.MeshStandardMaterial({color:'#218fad',roughness:.88,side:THREE.DoubleSide});
-  const tarpGeometry=new THREE.PlaneGeometry(2.5,1.8,18,18),tp=tarpGeometry.attributes.position;
-  for(let i=0;i<tp.count;i++){
-    const x=tp.getX(i),y=tp.getY(i),fold=.12*Math.sin(x*8+y*2)+.045*Math.sin(y*14);
-    tp.setXYZ(i,x,y-.15*Math.cos(x*2.4),fold);
+  // temple-towards-house.jpg: limewash over weathered laterite, with a closed plank door.
+  {const faceX=wingX1+.012,doorZ=1.50;
+   const wallMap=paintedMap(256,(c,n)=>{
+     let seed=4128;
+     const random=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
+     c.fillStyle='#d8d2c6';c.fillRect(0,0,n,n);
+     for(let i=0;i<380;i++){
+       const x=random()*n,y=random()*n,h=3+random()*54,w=1+random()*4;
+       c.fillStyle=i%3?'#55484413':'#efe6d52a';
+       c.beginPath();c.ellipse(x,y,w,h*.43,0,0,Math.PI*2);c.fill();
+     }
+     for(let i=0;i<60;i++){
+       const x=random()*n,y=n-27+random()*25,r=4+random()*15;
+       const stain=c.createRadialGradient(x,y,0,x,y,r);
+       stain.addColorStop(0,'#50473740');stain.addColorStop(1,'#50473700');
+       c.fillStyle=stain;c.fillRect(x-r,y-r,2*r,2*r);
+     }
+   },1);
+   const wall=new THREE.Mesh(new THREE.PlaneGeometry(wingZ1-wingZ0,2.42),
+     new THREE.MeshStandardMaterial({map:wallMap,roughness:.97}));
+   wall.name='Temple-facing weathered limewash';wall.rotation.y=Math.PI/2;
+   wall.position.set(faceX,1.36,wingCz);wall.receiveShadow=true;g.add(wall);
+   const laterite=new THREE.MeshStandardMaterial({color:'#694a39',roughness:.99});
+   b('Temple-facing block seated laterite footing',wingX1-.045,.058,wingCz,.11,.188,wingZ1-wingZ0,laterite);
+   const chips=new THREE.Shape();
+   chips.moveTo(-wingZ1,.043);chips.lineTo(-wingZ0,.043);
+   const flakedEdge=[.188,.218,.167,.228,.194,.281,.219,.252,.167,.179,.235,.20,.293,.20,.208,.165,.243,.209];
+   for(const [i,y] of flakedEdge.entries())chips.lineTo(-wingZ0-(wingZ1-wingZ0)*i/(flakedEdge.length-1),y);
+   chips.closePath();
+   const exposed=new THREE.Mesh(new THREE.ShapeGeometry(chips),laterite);
+   exposed.name='Low chipped limewash above path';exposed.rotation.y=Math.PI/2;
+   exposed.position.x=faceX+.004;exposed.receiveShadow=true;g.add(exposed);
+   const jamb=greyCement.clone();jamb.color.set('#c8b9a8');
+   const doorWood=verandaTimber.clone();doorWood.color.set('#786452');
+   for(const side of [-1,1])b('Temple-facing block worn door jamb',wingX1+.05,1.064,doorZ+side*.466,.118,1.876,.148,jamb);
+   b('Temple-facing block worn lintel',wingX1+.05,2.024,doorZ,.118,.102,1.08,jamb);
+   b('Temple-facing block closed timber door',wingX1+.055,1.061,doorZ,.041,1.854,.82,doorWood);
+   for(const z of [1.29,1.50,1.71])
+     b('Temple-facing block narrow plank joint',wingX1+.077,1.061,z,.009,1.82,.007,dampBase);
+   b('Temple-facing block iron fastening',wingX1+.087,1.06,doorZ-.196,.026,.065,.105,dampBase);
+   b('Temple-facing block grounded door threshold',wingX1+.113,.065,doorZ,.37,.15,1.09,jamb);
+
+   // Dark boundary slab off the corner, with its retained walk blocker at the measured footprint.
+   const postX=wingX1+2.1,postZ=wingZ0+.7;
+   const postGeo=new THREE.BoxGeometry(.42,1.81,.22,2,6,2),pp=postGeo.attributes.position,postColors=[];
+   const wetStone=new THREE.Color('#51443a'),dryStone=new THREE.Color('#3f4038'),edgeStone=new THREE.Color();
+   for(let i=0;i<pp.count;i++){
+     const x=pp.getX(i),y=pp.getY(i),z=pp.getZ(i),t=y/1.81+.5;
+     const chip=.011*Math.sin(y*29+x*31+z*19)*Math.sin(x*25+z*29);
+     pp.setXYZ(i,x*(1.035-.06*t)+chip,y+(t>.98?.025*Math.sin(x*8-z*5):0),z+chip*.8);
+     edgeStone.copy(wetStone).lerp(dryStone,THREE.MathUtils.smoothstep(t,.10,.36));
+     edgeStone.multiplyScalar(.91+.16*Math.sin(y*25+x*21)*Math.sin(z*28+y*11)**2);
+     postColors.push(edgeStone.r,edgeStone.g,edgeStone.b);
+   }
+   postGeo.setAttribute('color',new THREE.Float32BufferAttribute(postColors,3));postGeo.computeVertexNormals();
+   const post=new THREE.Mesh(postGeo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));
+   post.name='Temple-facing block stone boundary post';post.position.set(postX,.847,postZ);
+   post.castShadow=post.receiveShadow=true;g.add(post);
+   K.blocker(postX,postZ,.42,.22,0,1.75);
+
+   // The tarp crosses the tiles at the rear corner and hangs over an open timber frame.
+   const tarpTint=new THREE.Color('#397f98'),wrinkled=new THREE.Color();
+   const tarpaulin=new THREE.MeshStandardMaterial({roughness:.78,side:THREE.DoubleSide,vertexColors:true});
+   const clothPoint=(u,v)=>{
+     const bow=Math.sin(u*Math.PI),ripples=.061*Math.sin(39*u+v*4)*Math.sin(v*Math.PI*.88)+
+       .025*Math.sin(62*u-v*9)*(v*.68+.32);
+     const top=wingEaveY+.036-.13*u+.07*Math.sin(u*Math.PI*1.22);
+     const drop=1.13+.38*bow-.18*Math.cos(u*9.1);
+     const weight=1-THREE.MathUtils.smoothstep(v,0,.31);
+     const corner=.68;
+     const x=wingX1+.115+u*.45+.15*bow*v+ripples;
+     const z=3.467+2.84*u+(v-.1)*.085*Math.sin(u*11+.6);
+     const edgeX=THREE.MathUtils.lerp(wingEaveX+.025,x,THREE.MathUtils.smoothstep(u,corner,1));
+     const edgeZ=THREE.MathUtils.lerp(z,Math.max(z,wingEaveFar+.026),THREE.MathUtils.smoothstep(u,.45,corner));
+     return [THREE.MathUtils.lerp(x,edgeX,weight),top-drop*v+.036*v*Math.sin(u*48),
+       THREE.MathUtils.lerp(z,edgeZ,weight)];
+   };
+   function tarpPanel(name,columns,rows,point,torn=false){
+     const geo=new THREE.PlaneGeometry(1,1,columns,rows),p=geo.attributes.position,colors=[];
+     for(let i=0;i<p.count;i++){
+       const u=p.getX(i)+.5,v=.5-p.getY(i);
+       p.setXYZ(i,...point(u,v));
+       const streak=.89+.15*Math.sin(39*u+v*4)+.11*Math.sin(11*u-v*5)+.054*Math.cos(65*u+v*14);
+       wrinkled.copy(tarpTint).multiplyScalar(streak);colors.push(wrinkled.r,wrinkled.g,wrinkled.b);
+     }
+     const indices=[];
+     for(let row=0;row<rows;row++)for(let column=0;column<columns;column++){
+       if(torn){
+         const u=((column+.5)/columns-.715)/.218,v=((row+.5)/rows-.619)/.292;
+         if(u*u+v*v<1+.12*Math.sin(row*1.48+column*2.1))continue;
+       }
+       const a=row*(columns+1)+column,b=a+1,c=a+columns+1,d=c+1;
+       // The loose loop hangs down. The return lies face up on the roof.
+       if(torn)indices.push(a,c,b,b,c,d);
+       else indices.push(a,b,c,b,d,c);
+     }
+     geo.setIndex(indices);
+     geo.setAttribute('color',new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+     const cloth=new THREE.Mesh(geo,tarpaulin);cloth.name=name;
+     cloth.castShadow=cloth.receiveShadow=true;wingRoof.add(cloth);
+   }
+   tarpPanel('Blue tarp with a hanging torn loop',34,20,clothPoint,true);
+   tarpPanel('Blue tarp draped over the last rows of tiles',25,13,(u,v)=>{
+     const roofY=(x,z)=>wingEaveY+(wingRidgeY-wingEaveY)*Math.min((wingEaveX-x)/wingHipInset,
+       (wingEaveFar-z)/(wingEaveFar-wingCz));
+     const rootX=wingX1-.47-.17*Math.sin(u*Math.PI),rootZ=3.64+u*1.99;
+     const rootY=roofY(rootX,rootZ)+.022;
+     const [endX,endY,endZ]=clothPoint(u,0);
+     const crease=.028*Math.sin(28*u+v*5)*Math.sin(v*Math.PI);
+     const x=THREE.MathUtils.lerp(rootX,endX,v);
+     const z=THREE.MathUtils.lerp(rootZ,endZ,v)+.021*Math.sin(u*24)*Math.sin(v*Math.PI);
+     const drape=THREE.MathUtils.lerp(rootY,endY,v)+crease;
+     const y=x<wingEaveX&&z<wingEaveFar?Math.max(drape,roofY(x,z)+.027+crease*.56):drape;
+     return [x,y,z];
+   });
+   const frameX=wingX1+.42,frameZ=6.20,frameY=2.211;
+   K.beam(g,'Tarp frame seated timber leg',[frameX-.02,-.04,frameZ],[frameX,frameY,frameZ],.085,verandaTimber);
+   K.beam(g,'Tarp frame end crossbar',[frameX,frameY,4.72],[frameX,frameY,frameZ+.06],.073,verandaTimber);
+   K.beam(g,'Tarp frame short brace',[frameX,1.71,frameZ],[frameX,frameY,frameZ-.49],.052,verandaTimber);
+   const rope=new THREE.MeshStandardMaterial({color:'#554b40',roughness:1});
+   K.beam(wingRoof,'Tarp loop outer tie',clothPoint(.967,.09),[frameX,frameY,frameZ],.010,rope);
+   K.beam(wingRoof,'Tarp corner wall tie',clothPoint(.036,.12),[wingX1+.031,2.37,3.55],.010,rope);
   }
-  tarpGeometry.computeVertexNormals();const tarpSheet=new THREE.Mesh(tarpGeometry,tarp);tarpSheet.name='Blue tarp beside the temple-facing block';tarpSheet.rotation.y=Math.PI/2;tarpSheet.position.set(wingX1+.26,1.38,3.6);g.add(tarpSheet);
   // Roof framing is grouped with the cutaway roofs.
   const roofTimber=new THREE.Group();roofTimber.name='Exposed veranda roof rafters';g.add(roofTimber);K.roofs.push(roofTimber);
   for(let z=6.3;z<17.8;z+=.55) {
@@ -2451,14 +2723,65 @@ export function buildHouse(K) {
       leaf.scale.set(.0035,.011,1);leaf.rotation.z=side*(j%2?.55:-.55);clock.add(leaf);
     }
   }
-  // Rear kitchen: low masonry stove, metal pots and an old storage shelf.
-  b('Kitchen cooking platform',-10.9,F+.43,17.12,1.45,.86,1.05,'paleStone',true);
-  b('Blackened stove top',-10.9,F+.885,17.12,1.45,.055,1.05,'black');
-  for(const x of [-11.25,-10.55]) {
-    K.cylinder(g,'Stove iron burner',x,F+.94,17.1,.18,.18,.045,'metal',16);
-    K.cylinder(g,'Cooking pot',x,F+1.105,17.1,.20,.14,.28,'metal',16);
-    K.cylinder(g,'Pot lid',x,F+1.255,17.1,.22,.19,.035,'metal',16);
-    K.cylinder(g,'Lid knob',x,F+1.295,17.1,.035,.04,.055,'black',8);
+  // Rear kitchen: the low masonry hearth shelters two fireboxes under lidded cookware.
+  {const stoveX=-10.9,stoveZ=17.12,potZ=17.10,stoveW=1.45,stoveD=1.05;
+   const masonry=greyCement.clone();masonry.color.set('#dfd0ba');
+   const soot=new THREE.MeshStandardMaterial({color:'#332b25',roughness:.97});
+   const iron=new THREE.MeshStandardMaterial({color:'#4d4740',roughness:.81,metalness:.24});
+   const cookware=new THREE.MeshStandardMaterial({color:'#8d8476',roughness:.52,metalness:.57});
+   const potXs=[-11.25,-10.55];
+   const profiles=(name,x,y,points,material)=>{
+     const geometry=new THREE.LatheGeometry(points.map(([r,h])=>new THREE.Vector2(r,h)),32);
+     const mesh=new THREE.Mesh(geometry,material);
+     mesh.name=name;mesh.position.set(x,y,potZ);
+     mesh.castShadow=mesh.receiveShadow=true;g.add(mesh);
+   };
+   b('Kitchen hearth masonry base',stoveX,F+.066,stoveZ,stoveW,.132,stoveD,masonry);
+   b('Kitchen hearth back wall',stoveX,F+.496,17.575,stoveW,.728,.14,masonry);
+   for(const [x,w] of [[-11.53,.19],[-10.9,.33],[-10.27,.19]]){
+     b('Kitchen hearth masonry pier',x,F+.496,stoveZ,w,.728,stoveD,masonry);
+   }
+   for(const x of potXs){
+     b('Kitchen stove firebox soot floor',x,F+.137,17.09,.365,.014,.86,soot);
+     b('Kitchen stove firebox soot back',x,F+.398,17.492,.365,.52,.024,soot);
+     b('Kitchen hearth lintel',x,F+.732,16.658,.37,.256,.126,masonry);
+   }
+   K.blocker(stoveX,stoveZ,stoveW,stoveD,F,F+.86);
+
+   const deck=new THREE.Shape();
+   deck.moveTo(-stoveW/2,-stoveD/2);deck.lineTo(stoveW/2,-stoveD/2);
+   deck.lineTo(stoveW/2,stoveD/2);deck.lineTo(-stoveW/2,stoveD/2);deck.closePath();
+   for(const x of potXs){
+     const hole=new THREE.Path();
+     hole.absarc(x-stoveX,stoveZ-potZ,.142,0,Math.PI*2,true);deck.holes.push(hole);
+   }
+   const top=new THREE.Mesh(new THREE.ExtrudeGeometry(deck,{depth:.055,bevelEnabled:false,curveSegments:24}),iron);
+   top.name='Blackened stove top with two burner openings';
+   top.rotation.x=-Math.PI/2;top.position.set(stoveX,F+.86,stoveZ);top.castShadow=top.receiveShadow=true;g.add(top);
+
+   for(const [i,x] of potXs.entries()){
+     profiles('Stove iron burner ring',x,F+.912,
+       [[.116,0],[.173,0],[.182,.007],[.182,.027],[.174,.034],[.116,.034],[.116,0]],iron);
+     for(const angle of [0,Math.PI*2/3,Math.PI*4/3]){
+       const support=b('Stove iron pot support',x+Math.sin(angle)*.133,F+.959,
+         potZ+Math.cos(angle)*.133,.034,.034,.09,iron);
+       support.rotation.y=angle;
+     }
+     const r=[.196,.174][i],h=[.235,.197][i],potY=F+.975;
+     profiles('Cooking pot with rolled rim',x,potY,
+       [[0,0],[r*.67,0],[r*.75,.016],[r*.93,h*.28],[r,h*.66],[r*.96,h-.019],
+        [r,h-.01],[r,h],[r*.91,h],[r*.87,h-.019],[r*.89,h*.64],[r*.83,h*.27],[r*.62,.022],[0,.022]],cookware);
+     profiles('Domed cooking pot lid',x,potY+h-.002,
+       [[0,0],[r*.89,0],[r,.006],[r,.013],[r*.84,.024],[r*.48,.036],[0,.043]],cookware);
+     K.cylinder(g,'Pot lid knob',x,potY+h+.059,potZ,.027,.021,.039,iron,20);
+     for(const side of [-1,1]){
+       const handleY=potY+h*.73,innerX=x+side*r*.92,outerX=x+side*(r+.066);
+       for(const z of [potZ-.044,potZ+.044]){
+         K.beam(g,'Pot handle shank',[innerX,handleY,z],[outerX,handleY,z],.021,iron);
+       }
+       K.beam(g,'Pot handle grip',[outerX,handleY,potZ-.054],[outerX,handleY,potZ+.054],.026,iron);
+     }
+   }
   }
   // Clay water jar and circular washing basin shown in the back passage.
   K.cylinder(g,'Water storage vessel',-7.3,F+.38,16.95,.31,.26,.76,'earth',18,true);
