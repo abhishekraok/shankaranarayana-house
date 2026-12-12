@@ -1144,6 +1144,21 @@ for(let z=1.35;z<=5.72;z+=.10){
   assert.equal(ray.intersectObject(temple,true).length,0,'Gallery stair must have physical head clearance');
 }
 const tour=createPhotoTour(photos,supportY,HX,K.templeShiftZ),tourProblems=[];
+// The thin roof posts share the parapet footprint, so none has a
+// separate walk blocker. Check what the moving camera actually sees.
+{
+  const posts=temple.children.filter(o=>o.name==='Courtyard gallery slender timber support');
+  assert.ok(posts.length>0);
+  const first=tour.spans.find(s=>s.a.photo==='templeleft');
+  const end=tour.spans.find(s=>s.a.label==='Returning along the gallery');
+  const ray=new THREE.Raycaster();ray.far=1;
+  for(let t=first.start;t<end.start;t+=.016){
+    const frame=tour.sample(t);
+    ray.set(frame.position,new THREE.Vector3(0,0,-1).applyQuaternion(frame.quaternion));
+    assert.equal(ray.intersectObjects(posts).length,0,'Step back to cross behind the gallery posts');
+  }
+}
+
 assert.ok(Number.isFinite(tour.duration)&&tour.duration>0,'Tour duration follows its route');
 assert.equal(tour.points[0].photo,'house','A visitor starts at the house');
 const ordered=['godroom','courtyard','temple','templeouterrear','templeleft','templeacross','lakehouse'];
@@ -1187,7 +1202,17 @@ assert.ok(tour.sample(tour.duration).position.distanceTo(tour.sample(0).position
  assert.ok(intro.duration>5&&intro.sample(0).position.distanceTo(new THREE.Vector3(-12.59,5.6,-42.85))<1e-6,'Tour opens at the far-bank view');
  assert.ok(intro.sample(intro.duration).position.distanceTo(tour.sample(lane.start).position)<.02,'Flight lands where the loop continues');
  assert.ok(intro.sample(intro.duration).quaternion.angleTo(tour.sample(lane.start).quaternion)<.02,'Flight ends facing along the lane');
+ const first=intro.sample(0),landing=intro.sample(intro.duration);
+ assert.equal(landing.fov,tour.sample(lane.start).fov,'Flight and walk join with the same lens');
+ assert.ok(first.quaternion.angleTo(intro.sample(3.5).quaternion)>.12,'The opening pan has begun');
+ assert.ok(first.position.distanceTo(intro.sample(3.5).position)<1e-6,'Pan from a fixed balcony position');
  for(let t=0;t<=intro.duration;t+=.05){const v=intro.sample(t),p=v.position;
+   if(p.z>-36&&p.z< -10){
+     const speed=intro.sample(t+.01).position.distanceTo(intro.sample(t-.01).position)/.02;
+     assert.ok(speed>1&&speed<6,'Glide through the intermediate waypoints');
+   }
+   const right=new THREE.Vector3(1,0,0).applyQuaternion(v.quaternion);
+   assert.ok(Math.abs(right.y)<1e-6,'Level horizon in flight');
    assert.ok(Object.values(p).every(Number.isFinite),'Flight position is finite');
    const hit=K.colliders.find(c=>p.x+.12>c.minX&&p.x-.12<c.maxX&&p.z+.12>c.minZ&&p.z-.12<c.maxZ&&p.y+.12>c.bottom&&p.y-.3<c.top);
    assert.ok(!hit,'Opening flight clears '+(hit&&JSON.stringify(hit))+' at '+p.toArray().map(v=>v.toFixed(2)));

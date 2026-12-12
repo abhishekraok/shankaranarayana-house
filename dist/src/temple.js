@@ -1695,59 +1695,79 @@ export function buildTemple(K) {
   // 15.13.03 (gallery) and 15.15.51 (entry): the lamp lies on the doorway
   // sightline, rather than in front of the facade window to its east.
   const lampX=38.7,lampZ=11.20;
-  box('Lamp stone foot',lampX,.26,lampZ,1.45,.32,1.45,oldStone,true);
-  box('Lamp dark lower plinth',lampX,.48,lampZ,1.6,.13,1.6,dark);
-  box('Lamp upper plinth',lampX,.67,lampZ,1.03,.22,1.03,dark);
-  const lampShaftStone=mat('#4b4a42',.88);
-  box('Lamp square shaft',lampX,1.66,lampZ,.49,1.83,.49,lampShaftStone);
-  for(const y of [.85,1.0,2.45,2.60])box('Lamp square collar',lampX,y,lampZ,.68,.12,.68,dark);
+  const lampGranite=K.weatheredMap(150227,(u,v,n,g)=>{
+    const grain=9*n(5,3)+7*n(47,52)+5*n(153,181)+5*g;
+    const wear=23*THREE.MathUtils.smoothstep(n(17,24)+n(119,87)*.6+g*.44,.46,.96);
+    return [113+grain+wear,106+grain+wear,96+grain+wear];
+  },256,256);
+  const lampShaftStone=mat('#d0cdc6',.84,{map:lampGranite,bumpMap:lampGranite,bumpScale:.0023});
+  const oilStone=lampShaftStone.clone();oilStone.color.set('#777473');oilStone.roughness=.52;
+  const lampMetal=mat('#363235',.53,{metalness:.21,map:K.M.plaster.map});
+  box('Lamp stone foot',lampX,.26,lampZ,1.45,.32,1.45,lampShaftStone,true);
+  box('Lamp dark lower plinth',lampX,.48,lampZ,1.6,.13,1.6,oilStone);
+  // The facets in 15.02.27 step in from the wide oil-dark foot
+  // to a worn square shaft and back out immediately under the trays.
+  for(const [y,h,w] of [[.571,.052,.98],[.638,.082,.817],[.699,.04,.90],[.777,.116,.70]])
+    box('Lamp upper plinth',lampX,y,lampZ,w,h,w,oilStone);
+  box('Lamp square shaft',lampX,1.665,lampZ,.49,1.70,.49,lampShaftStone);
+  for(const [y,h,w] of [[.867,.073,.80],[.927,.055,.68],[1.017,.081,.555],
+    [1.46,.029,.504],[2.04,.034,.507],[2.33,.059,.564],[2.41,.10,.68],[2.48,.043,.78],[2.56,.126,.524]])
+    box('Lamp square collar',lampX,y,lampZ,w,h,w,y===2.04?maroon:oilStone);
   // 15.03.47 / 15.13.03: slim shaft; dishes little wider than the shaft.
-  cyl('Lamp round shaft',lampX,5.73,lampZ,.16,.2,6.5,dark,16);
+  cyl('Lamp round shaft',lampX,5.78,lampZ,.146,.174,6.40,lampMetal,20);
   const lampCups=[],lampTurnedBands=[];
   for(let i=0;i<15;i++){
     const y=2.62+i*.44;
-    cyl('Lamp wide dish',lampX,y,lampZ,.30-i*.004,.21-i*.003,.08,dark,32);
-    cyl('Lamp small rim',lampX,y+.045,lampZ,.31-i*.004,.31-i*.004,.022,dark,32);
+    cyl('Lamp wide dish',lampX,y,lampZ,.29-i*.004,.176-i*.002,.047,lampMetal,32);
+    cyl('Lamp small rim',lampX,y+.026,lampZ,.291-i*.004,.285-i*.004,.014,oilStone,32);
     // 15.13.03 / 15.02.27: each tray ends in a ring of small open oil cups.
     // One shared lathe mesh retains the scalloped silhouette at close range.
-    const scale=1-i*.012,radius=.288-i*.004;
-    for(let j=0;j<20;j++){const angle=j*Math.PI/10;lampCups.push([lampX+radius*Math.cos(angle),y+.041,lampZ+radius*Math.sin(angle),scale,scale,scale]);}
-    if(i<14)lampTurnedBands.push([lampX,y+.23,lampZ,.206-i*.0027,1,.206-i*.0027]);
+    const scale=.98-i*.012,radius=.275-i*.004;
+    for(let j=0;j<20;j++){const angle=j*Math.PI/10;lampCups.push([lampX+radius*Math.cos(angle),y+.031,lampZ+radius*Math.sin(angle),scale,scale,scale]);}
+    if(i<14)lampTurnedBands.push([lampX,y+.23,lampZ,.191-i*.0019,1,.191-i*.0019]);
   }
   const cupProfile=[[0,0],[.024,0],[.040,.016],[.042,.027],[.033,.029],[.029,.017],[.020,.010],[0,.010]].map(([r,y])=>new THREE.Vector2(r,y));
-  instances('Lamp scalloped open oil cups',new THREE.LatheGeometry(cupProfile,10),dark,lampCups);
+  instances('Lamp scalloped open oil cups',new THREE.LatheGeometry(cupProfile,10),lampMetal,lampCups);
   instances('Lamp fine turned shaft bands',new THREE.CylinderGeometry(1,1,.022,20),lampShaftStone,lampTurnedBands);
   cyl('Lamp finial',lampX,9.12,lampZ,.018,.13,.42,dark,12);
   K.blocker(lampX,lampZ,1.6,1.6,.1,1.0);
   K.blocker(lampX,lampZ,1.02,1.02,1.0,9.35);
   // 15.03.47: pink pillar is diagonally behind the black lamp, nearer the inner building.
   const flagX=37.4,flagZ=13.10;
-  box('Flagstaff stone foot',flagX,.26,flagZ,1.48,.32,1.48,oldStone,true);
-  box('Flagstaff blue base',flagX,.59,flagZ,1.30,.55,1.30,blue);
-  for(const y of [.38,.51,.64,.77])box('Flagstaff blue stepped base course',flagX,y,flagZ,1.38,.07,1.38,blue);
-  box('Flagstaff broad pale coping',flagX,.89,flagZ,1.68,.17,1.68,stoneFloor);
-  box('Flagstaff dark rounded shoulder',flagX,1.09,flagZ,.80,.26,.80,oldStone);
+  const flagBlue=mat('#366476',.88,{map:K.M.plaster.map});
+  const flagCap=lampShaftStone.clone();flagCap.color.setRGB(1.45,1.42,1.34);
+  box('Flagstaff stone foot',flagX,.26,flagZ,1.48,.32,1.48,lampShaftStone,true);
+  box('Flagstaff blue base',flagX,.612,flagZ,1.30,.39,1.30,flagBlue);
+  for(const y of [.45,.555,.66,.765])box('Flagstaff blue stepped base course',flagX,y,flagZ,1.38,.07,1.38,flagBlue);
+  box('Flagstaff broad pale coping',flagX,.89,flagZ,1.68,.17,1.68,flagCap);
+  box('Flagstaff dark rounded shoulder',flagX,1.09,flagZ,.80,.26,.80,oilStone);
   // 15.21.50 / 15.22.33 / 15.22.36: the flagstaff rises about 18-19 m, above the temple roofs;
   // 15.03.47: a slimmer shaft.
   // 15.03.47 / 15.12.56 / 15.13.03: a dark copper-brown shaft ringed with raised bands.
-  const copperPole=mat('#74402f',.6,{metalness:.35}),copperBand=mat('#9b5f3c',.5,{metalness:.45});
-  cyl('Tall pink banded pillar',flagX,9.95,flagZ,.15,.25,17.5,copperPole,8);
-  const bands=[];for(let i=0;i<38;i++)bands.push([flagX,1.2+i*.46,flagZ,.72-i*.012,1,.72-i*.012]);
-  instances('Pink pillar pale bands',new THREE.CylinderGeometry(.355,.355,.044,8),copperBand,bands);
-  K.beam(g,'Pink pillar rope',[flagX+.22,18.5,flagZ],[flagX+.3,.95,flagZ],.012,K.M.cream);
+  const copperSkin=K.weatheredMap(150347,(u,v,n,g)=>{
+    const streak=14*n(63,9)+5*n(85,69)+6*n(37,3)+6*g;
+    return [136+streak,76+streak,64+streak];
+  },128,512);
+  const copperPole=mat('#ffffff',.66,{map:copperSkin,metalness:.16}),copperBand=mat('#be866b',.51,{metalness:.35});
+  cyl('Tall pink banded pillar',flagX,9.95,flagZ,.126,.207,17.5,copperPole,8);
+  const bands=[];for(let i=0;i<38;i++)bands.push([flagX,1.2+i*.46,flagZ,.637-i*.0061,1,.637-i*.0061]);
+  instances('Pink pillar pale bands',new THREE.CylinderGeometry(.355,.355,.028,8),copperBand,bands);
+  K.beam(g,'Pink pillar rope',[flagX+.123,18.61,flagZ],[flagX+.3,1.12,flagZ],.012,K.M.cream);
   K.blocker(flagX,flagZ,1.68,1.68,.1,1.0);
   K.blocker(flagX,flagZ,.6,.6,1.0,18.7);
   // 15.02.27 / 15.15.51: the pale pole with iron pegs rises from the rear corner of the lamp plinth.
-  const poleX=lampX-.55,poleZ=lampZ-.35,poleBottom=.545,poleTop=10.475;
+  // In 15.03.47 it almost aligns with the lamp. In 15.02.27 it is
+  // clearly on the far side of the foot, opposite the little canopy.
+  const poleX=lampX-.637,poleZ=lampZ+.208,poleBottom=.545,poleTop=10.475;
   const shaftMetal=mat('#b3ab96',.86,{metalness:.15,map:K.M.plaster.map});
   const collarMetal=mat('#67675c',.81,{metalness:.28});
-  cyl('Separate pale metal pole',poleX,(poleTop+poleBottom)/2,poleZ,.115,.15,poleTop-poleBottom,shaftMetal,16,true);
-  cyl('Pale pole plinth socket',poleX,poleBottom+.032,poleZ,.158,.185,.065,collarMetal,16);
+  cyl('Separate pale metal pole',poleX,(poleTop+poleBottom)/2,poleZ,.070,.089,poleTop-poleBottom,shaftMetal,16,true);
+  cyl('Pale pole plinth socket',poleX,poleBottom+.032,poleZ,.100,.116,.065,collarMetal,16);
   const poleBands=[];for(let i=0;i<7;i++)poleBands.push([poleX,.9+i*1.25,poleZ,1,1,1]);
-  instances('Pale pole collars',new THREE.CylinderGeometry(.16,.16,.075,16),collarMetal,poleBands);
+  instances('Pale pole collars',new THREE.CylinderGeometry(.095,.095,.038,16),collarMetal,poleBands);
   // Iron climbing pegs are visible on the same pole in 15.02.27 / 15.13.03.
   for(let i=0;i<16;i++){const side=i%2?1:-1,y=1.3+i*.52;
-    K.beam(g,'Pale pole iron climbing peg',[poleX+side*.10,y,poleZ],[poleX+side*.39,y+.025,poleZ],.014,dark);}
+    K.beam(g,'Pale pole iron climbing peg',[poleX+side*.062,y,poleZ],[poleX+side*.222,y+.011,poleZ],.014,dark);}
   // 15.02.00 and 15.10.30 place the Tulsi nearer the entrance-side wall,
   // leaving the central court open. Move the whole assembly, including its blocker.
   const tulsiStart=markAssembly();
@@ -2043,7 +2063,7 @@ export function buildTemple(K) {
   // Little lamp canopy projects toward the entrance from the black pole's base.
   // temple-upper-center.jpg: the little roof is weathered timber (128,104,82), not metal; as brass its
   // underside filled the view with a dark olive slab when one stood beneath it.
-  const shelterRoof=box('Small lamp shelter roof',lampX,1.88,lampZ-.88,1.30,.07,1.22,mat('#806852',.9)); // starts at the shaft face, not through it
+  const shelterRoof=box('Small lamp shelter roof',lampX,1.88,lampZ-.85,1.30,.07,1.22,mat('#836e56',.86,{map:K.M.plaster.map})); // starts at the shaft face, not through it
   shelterRoof.rotation.x=-.07; // (a trailing comment had swallowed this tilt)
   shelterRoof.updateMatrix();
   for(const side of [-1,1]){

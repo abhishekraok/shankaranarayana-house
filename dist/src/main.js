@@ -370,7 +370,9 @@ destinations.templesidebay={p:[28.2,.112,16.1],target:[25.48,1.78,14.4],fov:72};
 destinations.templehall={p:[24.6,.10,18.9],target:[22.3,2.1,12.3],fov:76};
 destinations.templehallbay={p:[25.7,.10,16],target:[24.6,2.1,11.35],fov:70};
 destinations.courtpassage={p:[-13.65,.45,11.8],target:[-13.3,1.8,5.7],fov:68};
-destinations.godroomdesk={p:[-8.8,.45,5.55],target:[-9.9,1.20,5.15],fov:65};
+// Preserve the old bookmark after the side desk was removed. Face the
+// carved jamb and scroll stairs from the sitting platform.
+destinations.godroomdesk={p:[-8.25,.45,4.79],target:[-4.7,1.83,6.18],fov:63};
 destinations.godroomshelf={p:[-3.8,1.08,8.65],target:[-3.8,3.77,7.05],fov:48};
 destinations.courtstair={p:[-7.8,.035,12],target:[-8.1,1.8,6.2],fov:72};
 destinations.courtstairtop={p:[-9.45,3.85,6.5],target:[-7.6,1.5,14.55],fov:72};
@@ -378,9 +380,9 @@ photos.courtyard={url:'courtyard.jpg',caption:'September 2011 · The Tulsi and c
 photos.godroom={url:'god-room.jpg',caption:'September 2011 · Just inside the house, in front of the God room',p:[-3.8,.081,4.45],target:[-3.8,1.80,6.92],fov:92};
 photos.laneleft={url:'lane-left.jpg',caption:'September 2011 · Front of the house, left towards the adjacent building',p:[4.2,0,-7],target:[60,3.5,-5],fov:54};
 photos.laneright={url:'lane-right.jpg',caption:'September 2011 · Front of the house, right away from the temple',p:[-10.8,.051,-5],target:[-42,2.6,-5.6],fov:60};
-photos.templeleft={url:'temple-upper-left.jpg',caption:'September 2011 · Temple upper gallery, looking left at the inner building',p:[44.4,4.08,12.4],target:[46,2.6,21],fov:62};
-photos.templecenter={url:'temple-upper-center.jpg',caption:'September 2011 · Temple upper gallery, facing the inner building',p:[39,4.08,12.4],target:[39,3.3,21],fov:62};
-photos.templeright={url:'temple-upper-right.jpg',caption:'September 2011 · Temple upper gallery, looking right at the inner building',p:[36.6,4.08,12.4],target:[31,3.6,22.5],fov:62};
+photos.templeleft={url:'temple-upper-left.jpg',caption:'September 2011 · Temple upper gallery, looking left at the inner building',p:[44.53,4.08,12.76],target:[46.58,1.54,23.5],fov:45};
+photos.templecenter={url:'temple-upper-center.jpg',caption:'September 2011 · Temple upper gallery, facing the inner building',p:[38.03,4.08,12.76],target:[38.56,2.31,23.45],fov:46};
+photos.templeright={url:'temple-upper-right.jpg',caption:'September 2011 · Temple upper gallery, looking right at the inner building',p:[36.85,4.08,12.76],target:[30.47,2.52,23.44],fov:43};
 photos.templeroad={url:'temple-side-road.jpg',caption:'September 2011 · Small road between the house and the temple, beside its right edge',p:[20.5,.051,-6.5],target:[17.5,2.4,11.5],fov:72};
 photos.templehouse={url:'temple-towards-house.jpg',caption:'September 2011 · In front of the temple, looking right towards the house',p:[23,.051,-3],target:[-30,1.8,-6],fov:80};
 destinations.templehouse=photos.templehouse;
@@ -415,10 +417,10 @@ photos.shop={url:'shop-temple-side.jpg',caption:'September 2011 · Shop beside t
 photos.shoplake={url:'shop-across-lake.jpg',caption:'September 2011 · Shop and adjacent building from across the lake · 15.28.26',p:[-6.3,0,-23],target:[59.8,-.8,-25.4],fov:34};
 destinations.shop=photos.shop;destinations.shoplake=photos.shoplake;
 destinations.lakefence={p:[9.8,0,-7.6],target:[56,3.2,-7],fov:74};
-photos.upperahead={url:'house-upper-ahead.jpg',caption:'September 2011 · House upstairs, directly ahead · 15.30.09',p:[-4.8,3.85,.72],target:[-2.65,1.6,-53],fov:64};
-photos.upperright={url:'house-upper-right.jpg',caption:'September 2011 · Same upstairs position, looking right · 15.30.06',p:[-4.8,3.85,.72],target:[15,1.5,-41],fov:68};
+photos.upperahead={url:'house-upper-ahead.jpg',caption:'September 2011 · House upstairs, directly ahead · 15.30.09',p:[-4.78,3.85,.64],target:[.65,1.22,-52],portrait:[-9.32,1.93,-43.6],fov:27};
+photos.upperright={url:'house-upper-right.jpg',caption:'September 2011 · Same upstairs position, looking right · 15.30.06',p:[-4.78,3.85,.64],target:[24.1,-2.53,-39.1],portrait:[32.8,-2.05,-34.25],fov:30};
 destinations.upstairs=photos.upperahead;destinations.upperahead=photos.upperahead;destinations.upperright=photos.upperright;
-destinations.upperfarther={p:[-4.8,3.85,.72],target:[52,1.4,-35],fov:70};
+destinations.upperfarther={p:[-4.78,3.85,.64],target:[53,-5.4,-33.4],portrait:[48.85,-3.85,-28.3],fov:34};
 destinations.houseexitleft={p:[5.4,.051,-5.3],target:[-40,2.8,-6.8],fov:68};
 destinations.templeentryreturn={p:[48.4,.1,15.75],target:[44.67,2.12,11.95],fov:70};
 const tour=createPhotoTour(photos,supportY,K.houseShiftX,K.templeShiftZ);
@@ -456,11 +458,28 @@ function release(){keys.clear();wheelTravel=0;if(document.pointerLockElement)doc
 function capture(){if(aligning||!['walk','fly'].includes(mode))return;renderer.domElement.focus();try{const p=renderer.domElement.requestPointerLock?.();p?.catch(()=>{});}catch{/* Drag-to-look remains available without pointer lock. */}}
 function startTour(){release();mode='tour';orbit.enabled=false;entered=true;tourPaused=false;updateModeUI();}
 function takeFlight(){if(mode==='tour'){release();mode='fly';orbit.enabled=false;const e=new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ');yaw=e.y;pitch=e.x;updateModeUI();}}
-function setMode(value){if(value===mode&&entered)return;const wasWalking=entered&&mode==='walk';release();entered=true;setLens();
+function setMode(value){if(value===mode&&entered)return;const wasWalking=entered&&mode==='walk';release();entered=true;walkLens=null;setLens();
  if(value==='orbit'){if(wasWalking)walkPosition.copy(camera.position);mode='orbit';orbit.enabled=true;camera.position.set(54,62,-68);orbit.target.set(10,0,-8);orbit.update();}
  else{mode='walk';orbit.enabled=false;camera.position.copy(walkPosition);feet=camera.position.y-1.62-lakeCameraLift(camera.position.x,camera.position.z);lookAt([camera.position.x, camera.position.y, camera.position.z+5]);}updateModeUI();
 }
-function teleport(dest,captureMouse=false){release();entered=true;mode='walk';orbit.enabled=false;feet=dest.p[1];camera.position.set(dest.p[0],feet+1.62,dest.p[2]);const h=supportY(camera.position.x,camera.position.z,feet);if(h>-5)feet=h;camera.position.y=feet+1.62+lakeCameraLift(camera.position.x,camera.position.z);setLens(dest.fov);lookAt(dest.target);const photoKey=Object.keys(photos).find(key=>photos[key]===dest);if(photoKey)showPhoto(photoKey);walkPosition.copy(camera.position);lastSafe.copy(camera.position);updateModeUI();if(captureMouse)capture();}
+// On a portrait screen a tight horizontal crop can lose both landmarks.
+// Pan toward the subject from the same spot and open the lens a little.
+function frameDestination(dest){
+ const narrow=dest.portrait?1-THREE.MathUtils.smoothstep(camera.aspect,.64,1.26):0;
+ const aim=narrow?dest.target.map((v,i)=>THREE.MathUtils.lerp(v,dest.portrait[i],narrow)):dest.target;
+ setLens((dest.fov||58)+6*narrow);lookAt(aim);
+ const balcony=dest.portrait||[photos.templeleft,photos.templecenter,photos.templeright].includes(dest);
+ walkLens=balcony?{x:camera.position.x,z:camera.position.z,opening:false}:null;
+}
+function teleport(dest,captureMouse=false){
+ release();entered=true;mode='walk';orbit.enabled=false;feet=dest.p[1];
+ camera.position.set(dest.p[0],feet+1.62,dest.p[2]);
+ const h=supportY(camera.position.x,camera.position.z,feet);if(h>-5)feet=h;
+ camera.position.y=feet+1.62+lakeCameraLift(camera.position.x,camera.position.z);
+ frameDestination(dest);
+ const photoKey=Object.keys(photos).find(key=>photos[key]===dest);if(photoKey)showPhoto(photoKey);
+ walkPosition.copy(camera.position);lastSafe.copy(camera.position);updateModeUI();if(captureMouse)capture();
+}
 // Walk carries on from where the tour is (during the opening flight: where it lands), or from a free look taken at standing height, instead of jumping back to the last walked spot.
 function walkOn(){let view=camera;if(mode==='tour'&&introClock!==null){view=tour.intro.sample(tour.intro.duration);introClock=null;tourTime=tourStartTime;}const x=view.position.x,z=view.position.z,f=view.position.y-1.62-lakeCameraLift(x,z),h=supportY(x,z,f);if(mode!=='tour'&&!(h>-4&&Math.abs(f-h)<.6&&!collision(x,z,h))){setMode('walk');return;}const e=new THREE.Euler().setFromQuaternion(view.quaternion,'YXZ');walkPosition.copy(view.position);setMode('walk');yaw=e.y;pitch=THREE.MathUtils.clamp(e.x,-.6,.6);syncLook();}
 // Phone toolbar disclosure: collapsed initially, dismissed after choosing an action.
@@ -567,11 +586,20 @@ function walkPad(dt){
  }
  padPrevious=pad.buttons.map(b=>b.pressed);
 }
+// Resume a normal walking lens once we leave a close balcony view.
+let walkLens=null;
 function move(dt){if(aligning)alignPad(dt);else if(['walk','fly'].includes(mode))walkPad(dt);moveWheel(dt);if(!['walk','fly'].includes(mode))return;let forward=Number(keys.has('KeyW'))-Number(keys.has('KeyS')),side=Number(keys.has('KeyD'))-Number(keys.has('KeyA'));
  if(forward||side){const n=Math.hypot(forward,side);forward/=n;side/=n;const v=speed*(keys.has('ShiftLeft')||keys.has('ShiftRight')?1.7:1)*dt;const dx=(-Math.sin(yaw)*forward+Math.cos(yaw)*side)*v,dz=(-Math.cos(yaw)*forward-Math.sin(yaw)*side)*v;
   if(mode==='walk')translateWalk(dx,dz);else{const delta=camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(forward*v);delta.add(new THREE.Vector3(1,0,0).applyQuaternion(camera.quaternion).multiplyScalar(side*v));translateFlight(delta);}
  }
  if(mode==='fly')return;
+ if(walkLens&&!aligning){
+   if(Math.hypot(walkLens.x-camera.position.x,walkLens.z-camera.position.z)>.06)walkLens.opening=true;
+   if(walkLens.opening){
+     setLens(THREE.MathUtils.damp(camera.fov,58,4.8,dt));
+     if(camera.fov>57.85){setLens();walkLens=null;}
+   }
+ }
  const h=supportY(camera.position.x,camera.position.z,feet);if(h>-4)feet=h;camera.position.y=THREE.MathUtils.damp(camera.position.y,feet+1.62+lakeCameraLift(camera.position.x,camera.position.z),16,dt);walkPosition.copy(camera.position);if(!collision(camera.position.x,camera.position.z,feet))lastSafe.copy(camera.position);
 }
 function location(x,z,y){z=farZinv(z,x);const hx=x-K.houseShiftX;if(hx>-8&&hx<9.8&&z>-.9&&z<=0&&y<4.3)return 'The front veranda';const tz=z-K.templeShiftZ;if(x>14.6&&x<21&&z>-7&&z<34+K.templeShiftZ)return x>17.3&&tz>11&&tz<20&&y>2.5?'Temple exterior stair':'The road between house and temple';if(x>55&&x<67&&z>-16&&z<6)return 'The adjacent building';if(x>21&&x<58.2&&tz>-1&&tz<45.8){if(y>4.3&&tz<9.2)return 'The temple upper gallery';if(tz<6.5)return 'The temple entrance';if(tz>37.8)return x>50?'The three vaulted shrines':'The rear temple circuit';if(tz>16&&(x<31.5||x>46.5))return 'The outer temple circuit';return 'The temple courtyard';}if(hx>-12&&hx<16.4&&z>0&&z<18){if(y>4.3)return 'The upper floor';if(hx<-8&&z>14)return 'The kitchen';if(Math.abs(hx)<2.6&&z>=4.1&&z<6.95)return 'In front of the God room';if(z<5)return z<2.05?'The front veranda':'The front hall';if(hx<-3&&z>7&&z<14)return 'The courtyard & Tulsi';if(Math.abs(hx)<2.1&&z<12)return 'The God room';if(z>14.5)return 'The rear veranda';if(z>=6&&hx<7.3&&hx>-8.4)return 'The courtyard';return 'The inner veranda';}if(z<-7.5&&x<58&&x>-8.5)return x>30.5&&x<37.5&&z<-28.4?'The lakeside pavilion':'Around the lake';if(z>20)return 'Behind the house';return hx>-16&&hx<17&&z>-7.5?'The lane in front of the house':'The lane by the lake';}

@@ -153,6 +153,7 @@ const pole = bounds(temple.getObjectByName('Separate pale metal pole'));
 const plinth = bounds(temple.getObjectByName('Lamp dark lower plinth'));
 assert.ok(near(pole.min.y, plinth.max.y), 'Peg pole bears on the lamp plinth');
 const lampRoof = temple.getObjectByName('Small lamp shelter roof');
+assert.ok(!pole.intersectsBox(bounds(lampRoof)), 'Peg pole clears the small roof on the opposite side of the lamp');
 for (const leg of all('Lamp shelter slender leg')) {
   const tip = lampRoof.worldToLocal(beamEnd(leg, 1));
   assert.ok(Math.abs(tip.x) < .65 && Math.abs(tip.z) < .61 && tip.y > -.035 && tip.y < .035, 'Each canopy leg ends inside the timber bearing');

@@ -69,8 +69,14 @@ export function createPhotoTour(photos, supportY = null, houseShiftX = 0, temple
     at([46.18,2.04,1.1],[46.18,5.6,5.72],'Ascending to the gallery'),
     at([46.18,5.56,5.95],[45.46,5.68,8.45],'The temple upper gallery'),
     at([44.4,5.7,7.9],[46,2.6,16.5],'The inner temple building'),
-    photo('templeleft'),photo('templecenter'),photo('templeright'),
-    at([39,5.7,7.9],[44.4,5.7,6.5],'Returning along the gallery'),
+    photo('templeleft'),
+    // Step away from the balustrade to pass behind the roof posts,
+    // then approach the opening in the middle bay.
+    at([43.58,5.7,7.04],[44.65,2.34,18.94],'Across the upper gallery'),
+    at([38.04,5.7,7.04],[38.78,2.43,18.94],'Above the lamp'),
+    photo('templecenter'),photo('templeright'),
+    at([37.52,5.7,6.95],[40.23,2.69,15.56],'From the balustrade'),
+    at([39,5.7,6.92],[44.4,5.7,6.5],'Returning along the gallery'),
     at([44.4,5.7,5.95],[46.18,5.56,5.95],'Back to the gallery stair'),
     at([46.18,5.56,5.95],[46.18,2.23,1.35],'Descending the gallery stair'),
     at([46.18,2.23,1.35],[44.6,2.01,1.35],'The lower landing'),
@@ -127,14 +133,18 @@ export function createPhotoTour(photos, supportY = null, houseShiftX = 0, temple
     const direction=incoming.normalize().add(outgoing.normalize()).multiplyScalar(.5);
     return direction.multiplyScalar(speed*.25);
   });
+  function interpolate(positions,velocities,i,span,f){
+    const next=(i+1)%positions.length,f2=f*f,f3=f2*f;
+    return positions[i].clone().multiplyScalar(2*f3-3*f2+1)
+      .addScaledVector(positions[next],-2*f3+3*f2)
+      .addScaledVector(velocities[i],(f3-2*f2+f)*span.travel)
+      .addScaledVector(velocities[next],(f3-f2)*span.travel);
+  }
   function rawPosition(time){
     const t=((time%duration)+duration)%duration;
     const index=spans.findIndex(s=>t<s.start+s.hold+s.travel),i=index<0?spans.length-1:index,s=spans[i];
-    const f=THREE.MathUtils.clamp((t-s.start-s.hold)/s.travel,0,1),f2=f*f,f3=f2*f;
-    const position=positions[i].clone().multiplyScalar(2*f3-3*f2+1)
-      .addScaledVector(positions[(i+1)%positions.length],-2*f3+3*f2)
-      .addScaledVector(velocities[i],(f3-2*f2+f)*s.travel)
-      .addScaledVector(velocities[(i+1)%positions.length],(f3-f2)*s.travel);
+    const f=THREE.MathUtils.clamp((t-s.start-s.hold)/s.travel,0,1),f2=f*f;
+    const position=interpolate(positions,velocities,i,s,f);
     if(supportY){
       // Resolve adjoining floor/step surfaces without accumulating frame-rate drift.
       for(let n=0;n<3;n++)position.y=supportY(position.x,position.z,position.y-1.62)+1.62;
@@ -159,28 +169,48 @@ export function createPhotoTour(photos, supportY = null, houseShiftX = 0, temple
   // front door, then joins the loop at 'Along the lane'.
   const hx=houseShiftX;
   const introRoute=[
-    {p:[-12.59,5.6,-42.85],look:[-3.2,2.8,-25.2],label:'Across the lake from the far bank',hold:2.5},
-    {p:[-12.59,5.6,-42.85],look:[hx,3,1],label:'Towards the house',hold:.3},
-    {p:[-7,6.4,-25],look:[hx,3,1],label:'Over the lake',hold:0},
-    {p:[hx,3.6,-11],look:[hx,2.6,1],label:'Towards the house',hold:0},
-    {p:[hx,1.671,-6],look:[hx,2.3,1],label:'In front of the house',hold:1.2},
-    {p:[0,1.671,-6],look:[15,2,-6],label:'Along the lane',hold:0}];
+    {p:[-12.59,5.6,-42.85],look:[45,1,-5],label:'Across the lake from the far bank',hold:2.5,fov:39},
+    {p:[-12.59,5.6,-42.85],look:[hx,3,1],label:'Towards the house',hold:.3,fov:44},
+    {p:[-8.15,6.12,-30.62],look:[hx,3,1],label:'Over the lake',hold:0,fov:49},
+    {p:[-2.17,5.58,-19.55],look:[hx,2.92,1],label:'Over the lake',hold:0,fov:54},
+    {p:[hx,3.6,-11.35],look:[hx,2.65,1],label:'Towards the house',hold:0,fov:58},
+    {p:[hx,1.671,-6],look:[hx,2.3,1],label:'In front of the house',hold:1.2,fov:58},
+    {p:[0,1.671,-6],look:[15,2,-6],label:'Along the lane',hold:0,fov:58}];
   const introPositions=introRoute.map(p=>new THREE.Vector3(...p.p)),introSpans=[];let introDuration=0;
   for(let i=0;i<introRoute.length-1;i++){
     const a=introRoute[i],b=introRoute[i+1],qa=qFor(a),qb=qFor(b);
-    const travel=Math.max(.8,introPositions[i].distanceTo(introPositions[i+1])/4.5,qa.angleTo(qb)/.5);
+    const distance=introPositions[i].distanceTo(introPositions[i+1]);
+    const travel=Math.max(.8,distance/(a.hold||b.hold?3.35:4.45),qa.angleTo(qb)/(distance===0 ? .38 : .5));
     introSpans.push({a,b,qa,qb,start:introDuration,hold:a.hold,travel});introDuration+=a.hold+travel;
   }
-  // Catmull-Rom through the flight points gives one continuous glide, not a stop at each.
-  const introCurve=new THREE.CatmullRomCurve3(introPositions,false,'centripetal');
-  const introU=introPositions.map((_,i)=>i/(introPositions.length-1));
+  // The opening turn is a true pivot. Carry velocity through the glide,
+  // stopping at holds and at a change of direction on each axis. A rising
+  // camera can crest the arc without braking horizontally or overshooting.
+  const flightVelocities=introPositions.map((p,i)=>{
+    const v=new THREE.Vector3();
+    if(i===0||i===introSpans.length||introRoute[i].hold)return v;
+    for(const axis of ['x','y','z']){
+      const a=(p[axis]-introPositions[i-1][axis])/introSpans[i-1].travel;
+      const b=(introPositions[i+1][axis]-p[axis])/introSpans[i].travel;
+      if(a*b>0)v[axis]=2*a*b/(a+b);
+    }
+    return v;
+  });
+  const shot=new THREE.PerspectiveCamera(),aim=new THREE.Vector3(),target=new THREE.Vector3();
   function sampleIntro(time){
     const t=THREE.MathUtils.clamp(time,0,introDuration);
     const found=introSpans.findIndex(s=>t<s.start+s.hold+s.travel),i=found<0?introSpans.length-1:found,s=introSpans[i];
     const f=THREE.MathUtils.clamp((t-s.start-s.hold)/s.travel,0,1),smooth=f*f*(3-2*f);
-    const position=introCurve.getPoint(introU[i]+(introU[i+1]-introU[i])*smooth);
+    const position=interpolate(introPositions,flightVelocities,i,s,f);
     if(supportY)position.y=Math.max(position.y,supportY(position.x,position.z,position.y-1.62)+1.62);
-    return {position,quaternion:levelTurn(s,smooth),fov:58,label:f<.45?s.a.label:s.b.label,photo:null};
+    // Track the house continuously across the water. The stationary
+    // panorama and the final turn to the lane use a level angular pan.
+    let quaternion;
+    if(i>0&&i<introSpans.length-1){
+      aim.fromArray(s.a.look).lerp(target.fromArray(s.b.look),smooth);
+      shot.position.copy(position);shot.lookAt(aim);quaternion=shot.quaternion.clone();
+    }else quaternion=levelTurn(s,smooth);
+    return {position,quaternion,fov:THREE.MathUtils.lerp(s.a.fov,s.b.fov,smooth),label:f<.45?s.a.label:s.b.label,photo:null};
   }
   return {duration,points,spans,sample,intro:{duration:introDuration,sample:sampleIntro,points:introRoute}};
 }
