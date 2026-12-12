@@ -615,6 +615,34 @@ function adaptPhoneResolution(frameTime){
   qualityTime=0;qualityFrames=0;
 }
 function animate(){requestAnimationFrame(animate);const frameTime=clock.getDelta();adaptPhoneResolution(frameTime);const dt=Math.min(frameTime,.10);elapsed+=dt;if(!aligning&&!['walk','fly'].includes(mode))walkPad(dt);if(mode==='tour'){const step=!tourPaused&&!$('about').open?Math.min(frameTime,1):0;if(introClock!==null){introClock+=step;if(introClock>=tour.intro.duration)introClock=null;}else tourTime+=step;const view=introClock!==null?tour.intro.sample(introClock):tour.sample(tourTime);camera.position.copy(view.position);if(introClock===null)camera.position.y+=lakeCameraLift(camera.position.x,camera.position.z);camera.quaternion.copy(view.quaternion);setLens(view.fov);tourLabel=view.label;if(view.photo&&!tourPaused&&currentPhoto!==view.photo)showPhoto(view.photo);}else move(dt);if(mode==='orbit')orbit.update();waterMat.uniforms.time.value=elapsed;adaptExposure(frameTime);renderer.render(scene,camera);renderer.shadowMap.autoUpdate=false;if(frames++%8===0){$('location').textContent=mode==='tour'?tourLabel.replace(/ · \d\d\.\d\d\.\d\d$/,''):mode==='orbit'?'Seen from above':location(camera.position.x,camera.position.z,camera.position.y);}}
+// A parked car reflects the lane that surrounds it. One small, static
+// capture serves the glass, clear coat and chrome throughout the walk.
+// Keep mirrors out of the capture and draw shadows only once for the cube.
+function reflectLane(){
+ const car=landscape.getObjectByName('Maroon hatchback beside the house');
+ const target=new THREE.WebGLCubeRenderTarget(128);
+ const eye=new THREE.CubeCamera(.07,320,target);
+ eye.position.copy(car.position).add(new THREE.Vector3(-.39,1.25,-.21));
+ const auto=renderer.shadowMap.autoUpdate;
+ try{
+  car.visible=false;water.visible=false;
+  renderer.shadowMap.autoUpdate=false;renderer.shadowMap.needsUpdate=true;
+  renderer.setRenderTarget(target);
+  renderer.compile(scene,eye.children[0]);
+  renderer.setRenderTarget(null);
+  eye.update(renderer,scene);
+ }finally{
+  renderer.setRenderTarget(null);
+  renderer.shadowMap.autoUpdate=auto;
+  car.visible=water.visible=true;
+ }
+ car.traverse(o=>{
+  const m=o.material;
+  if(!m?.userData.lacquer)return;
+  m.envMap=target.texture;m.envMapIntensity=m.userData.lacquer;
+ });
+}
+reflectLane();
 // Queue the material programs together before the first draw. Waiting for each
 // shader at its first use serializes compilation, especially for the lake.
 renderer.compile(scene,camera);

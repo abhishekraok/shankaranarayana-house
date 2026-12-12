@@ -2741,17 +2741,21 @@ export function buildLandscape(K, {mobile=false}={}) {
   // 14.59.36 and house-front-left.jpg: tall wine-red hatchback, nose away from the temple.
   {const car=new THREE.Group();
    car.name='Maroon hatchback beside the house';car.position.set(5.8+K.houseShiftX,.03,-2.35);group.add(car);
-   const paint=new THREE.MeshStandardMaterial({color:'#742c3b',roughness:.34,metalness:.08});
+   const paint=new THREE.MeshStandardMaterial({color:'#642535',roughness:.161,metalness:.24});
    const paintedBody=paint.clone();paintedBody.vertexColors=true;
    const rubber=new THREE.MeshStandardMaterial({color:'#222323',roughness:.94});
    const trim=new THREE.MeshStandardMaterial({color:'#303235',roughness:.71});
    const seams=new THREE.MeshStandardMaterial({color:'#4c242b',roughness:.75});
-   const silver=new THREE.MeshStandardMaterial({color:'#aeb4b3',roughness:.42,metalness:.36});
-   const glass=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.27,metalness:.12});
-   const glassLower=new THREE.Color('#29383d'),glassUpper=new THREE.Color('#6b7e88');
-   const lamp=new THREE.MeshStandardMaterial({color:'#cbd7d7',roughness:.31,metalness:.18});
+   const silver=new THREE.MeshStandardMaterial({color:'#92918d',roughness:.36,metalness:.54});
+   const glass=new THREE.MeshStandardMaterial({color:'#111a20',roughness:.04,transparent:true,opacity:.82,
+     side:THREE.DoubleSide,depthWrite:false});
+   const inner=trim.clone();inner.color.set('#141217');inner.side=THREE.DoubleSide;
+   const seats=trim.clone();seats.color.set('#302d2c');
+   const lamp=new THREE.MeshStandardMaterial({color:'#cbd7df',vertexColors:true,roughness:.19,metalness:.38});
    const tail=new THREE.MeshStandardMaterial({color:'#a53033',roughness:.28});
    const reflector=new THREE.MeshStandardMaterial({color:'#d7d7c3',roughness:.38});
+   for(const [material,gain] of [[paint,.73],[paintedBody,.73],[glass,2.9],[silver,.63],[lamp,.72],[tail,.76]])
+     material.userData.lacquer=gain;
    const wheelXs=[-1.19,1.17],archRadius=.344;
    const shape=[
      [-1.86,.651,.47,.29,.41],[-1.835,.746,.58,.243,.49],[-1.76,.821,.669,.228,.576],
@@ -2774,9 +2778,13 @@ export function buildLandscape(K, {mobile=false}={}) {
        if(Math.abs(offset)<1)rise=Math.max(rise,Math.sqrt(1-offset*offset));
      }
      const lowerY=THREE.MathUtils.lerp(sill,.637,rise);
-     const lowerWidth=THREE.MathUtils.lerp(footWidth,width-.006,rise);
-     return [[lowerY,lowerWidth],[lowerY+(belt-lowerY)*.37,width-.007],
-       [belt-.058,width],[belt+.007,width*.89],[belt+.032,width*.47],[belt+.039,0]];
+     const lowerWidth=THREE.MathUtils.lerp(footWidth,width,rise);
+     // Keep the rolled lip independent of the underside so a reflection
+     // doesn't run off the sill, up under the arch and into the door.
+     return [[lowerY,lowerWidth-.025],[lowerY+.011,lowerWidth+.003],
+       [lowerY+.034,lowerWidth+.007],[lowerY+(belt-lowerY)*.41,width-.003],
+       [belt-.086,width+.006],[belt-.048,width+.002],[belt+.004,width*.891],
+       [belt+.030,width*.47],[belt+.035,0]];
    }
    function add(name,geometry,material,castShadow=false){
      const mesh=new THREE.Mesh(geometry,material);mesh.name='Hatchback '+name;
@@ -2802,7 +2810,8 @@ export function buildLandscape(K, {mobile=false}={}) {
    const rings=shape.map(s=>s[0]);
    for(const axle of wheelXs)for(let i=0;i<=18;i++)rings.push(axle-archRadius*Math.cos(i*Math.PI/18));
    const stations=[...new Set(rings)].sort((a,b)=>a-b),bodyP=[],bodyC=[],bodyI=[];
-   const tones=[.64,.91,1.07,1.19,1.12,1.08,1.12,1.19,1.07,.91,.64];
+   const tints=[.26,.56,.74,.91,1.03,1.12,1.09,1.06,1.07];
+   const tones=[...tints,...tints.slice(0,-1).reverse()];
    const count=tones.length;
    for(const x of stations){
      const cross=section(x);
@@ -2810,13 +2819,13 @@ export function buildLandscape(K, {mobile=false}={}) {
        bodyP.push(x,y,z);bodyC.push(tones[i],tones[i],tones[i]);
      }
    }
-   for(let k=1;k<stations.length;k++)for(let i=0;i<count;i++){
-     const a=(k-1)*count+i,b=(k-1)*count+(i+1)%count,c=a+count,d=b+count;
+   for(let k=1;k<stations.length;k++)for(let i=0;i<count-1;i++){
+     const a=(k-1)*count+i,b=a+1,c=a+count,d=b+count;
      bodyI.push(a,b,c,b,d,c);
    }
    for(const [index,reverse] of [[0,true],[stations.length-1,false]]){
      const start=index*count,center=bodyP.length/3;
-     bodyP.push(stations[index],(bodyP[start*3+1]+bodyP[(start+5)*3+1])*.5,0);bodyC.push(.94,.94,.94);
+     bodyP.push(stations[index],(bodyP[start*3+1]+bodyP[(start+tints.length-1)*3+1])*.5,0);bodyC.push(.94,.94,.94);
      for(let i=0;i<count;i++){
        const a=start+i,b=start+(i+1)%count;
        if(reverse)bodyI.push(center,b,a);else bodyI.push(center,a,b);
@@ -2828,12 +2837,19 @@ export function buildLandscape(K, {mobile=false}={}) {
    bodyGeom.setIndex(bodyI);bodyGeom.computeVertexNormals();
    add('sculpted body with open wheel arches',bodyGeom,paintedBody,true);
 
+   // A dark wheelhouse liner with its own normals, plus the recessed pan.
+   panel('arched underbody',(u,v)=>{
+     const x=carStation(u),[y,w]=section(x)[0];return [x,y,(2*v-1)*w];
+   },rubber,[0,-1,0],stations.length-1,1);
+   function carStation(u){return stations[Math.round(u*(stations.length-1))];}
+   K.box(car,'Hatchback inset chassis',0,.28,0,3.44,.197,.94,rubber);
+
    // Shared cabin sections keep the glazing and frames on the same curved shell.
    const cabin=[
-     [[-1.081,.993,.683],[-.521,1.529,.590]],
-     [[.076,1.038,.711],[.064,1.570,.605]],
-     [[1.247,1.079,.668],[1.223,1.554,.565]],
-     [[1.747,1.001,.593],[1.475,1.482,.522]]
+     [[-1.120,.951,.685],[-.546,1.509,.591]],
+     [[.064,1.027,.710],[.142,1.551,.596]],
+     [[1.346,1.070,.671],[1.247,1.533,.565]],
+     [[1.747,1.001,.593],[1.493,1.457,.522]]
    ];
    const carLerp=THREE.MathUtils.lerp;
    const roofLine=new THREE.CatmullRomCurve3(cabin.map(s=>new THREE.Vector3(...s[1])),false,'catmullrom',.36);
@@ -2841,39 +2857,69 @@ export function buildLandscape(K, {mobile=false}={}) {
      const low=cabin[from][0].map((n,i)=>carLerp(n,cabin[to][0][i],u));
      const high=roofLine.getPoint((from+(to-from)*u)/(cabin.length-1)).toArray();
      return [carLerp(low[0],high[0],v),carLerp(low[1],high[1],v),
-       side*(carLerp(low[2],high[2],v)+.016*Math.sin(u*Math.PI)*Math.sin(v*Math.PI))];
+       side*(carLerp(low[2],high[2],v)+.012*u*(1-u)+.016*v*(1-v))];
    };
    const endPoint=(section,direction)=>(u,v)=>{
      const across=u*2-1,crown=1-across*across,low=cabin[section][0],high=cabin[section][1];
-     return [carLerp(low[0],high[0],v)+direction*crown*.035,
-       carLerp(low[1],high[1],v)+carLerp(.016,.049,v)*crown,across*carLerp(low[2],high[2],v)];
+     return [carLerp(low[0],high[0],v)+direction*crown*.064,
+       carLerp(low[1],high[1],v)+carLerp(.016,.049,v)*crown,across*(carLerp(low[2],high[2],v)+.016*v*(1-v))];
    };
+   // Open the painted shell at each pane. A continuous seal bridges the
+   // paint to slightly inset glass, leaving a narrow black centre pillar.
+   paint.side=THREE.DoubleSide;trim.side=THREE.DoubleSide;
    const glazed=(name,point,outward,u0,u1,v0,v1)=>{
-     const area=(margin,offset)=>(u,v)=>{
-       const corner=.045*(1-Math.sin(Math.PI*v));
-       const p=point(carLerp(u0+corner+margin,u1-corner-margin,u),carLerp(v0+margin,v1-margin,v));
-       return p.map((n,i)=>n+outward[i]*offset);
-     };
-     panel(name+' dark seal',area(0,.006),trim,outward);
-     panel(name,area(.022,.011),glass,outward,8,6,(u,v)=>
-       glassLower.clone().lerp(glassUpper,THREE.MathUtils.clamp(v*.72+(1-u)*.22,0,1)));
+     function opening(border,recess){
+       return (u,v)=>{
+         const corner=.085*(1-v*2)**6;
+         const a=u0+border+(u0<.02?0:corner),b=u1-border-(u1>.98?0:corner);
+         const p=point(carLerp(a,b,u),carLerp(v0+border*1.8,v1-border*1.8,v));
+         return p.map((n,i)=>n-outward[i]*recess);
+       };
+     }
+     const seal=opening(0,0),pane=opening(.022,.008);
+     for(const [outer,inside,material,part] of [[point,seal,paint,' frame'],[seal,pane,trim,' dark seal']]){
+       for(const [edge,n] of [[t=>[0,t],8],[t=>[1,t],8],[t=>[t,0],10],[t=>[t,1],10]]){
+         panel(name+part,(u,v)=>{
+           const uv=edge(u),a=outer(...uv),b=inside(...uv);
+           return a.map((x,i)=>carLerp(x,b[i],v));
+         },material,outward,n,1);
+       }
+     }
+     panel(name,pane,glass,outward,10,8);
+     return pane;
    };
    for(const side of [-1,1]){
-     for(let i=0;i<3;i++)panel('cab side',sidePoint(i,i+1,side),paint,[0,0,side]);
-     glazed('front side glass',sidePoint(0,1,side),[0,0,side],.085,.960,.104,.929);
-     glazed('rear side glass',sidePoint(1,2,side),[0,0,side],.038,.968,.134,.923);
+     glazed('front side glass',sidePoint(0,1,side),[0,0,side],.072,.994,.109,.941);
+     glazed('rear side glass',sidePoint(1,2,side),[0,0,side],.006,.938,.124,.934);
+     panel('cab rear pillar',sidePoint(2,3,side),paint,[0,0,side],10,8);
    }
-   for(const [index,direction,name] of [[0,-1,'curved windscreen'],[3,1,'rear hatch glass']]){
-     const point=endPoint(index,direction);
-     panel('painted '+name+' frame',point,paint,[direction,0,0]);
-     glazed(name,point,[direction,0,0],.054,.946,.099,.932);
-   }
-   panel('crowned roof skin',(u,v)=>{
+   const windscreen=glazed('curved windscreen',endPoint(0,-1),[-1,0,0],.047,.953,.096,.952);
+   const rearPane=glazed('rear hatch glass',endPoint(3,1),[1,0,0],.123,.877,.122,.918);
+   const crownPoint=(u,v)=>{
      const [x,y,width]=roofLine.getPoint(v).toArray();
      const across=u*2-1,crown=1-across*across;
-     const endSweep=.035*(Math.max(0,3*v-2)-Math.max(0,1-3*v));
+     const endSweep=.064*(Math.max(0,3*v-2)-Math.max(0,1-3*v));
      return [x+crown*endSweep,y+.049*crown,width*across];
-   },paint,[0,1,0],10,12);
+   };
+   panel('crowned roof skin',crownPoint,paint,[0,1,0],10,30);
+   const hubGeo=new THREE.SphereGeometry(1,12,7);
+   // Below the tint only the dashboard, steering rim and seat tops read.
+   panel('dark cabin lining',(u,v)=>{
+     const x=carLerp(-1.043,1.67,u),[belt]=at(x);
+     return [x,belt+.047,(v*2-1)*(.651-.091*u**6)];
+   },inner,[0,1,0],32,6);
+   for(const side of [-1,1]){
+     for(const x of [.12,1.01]){
+       const seat=add('upholstered seat back',hubGeo,seats);
+       seat.position.set(x,1.083,side*.312);seat.scale.set(.09,.214,.236);seat.rotation.z=-.20;
+       const rest=add('seat head rest',seat.geometry,seats);
+       rest.position.set(x+.045,1.325,side*.312);rest.scale.set(.065,.114,.121);
+     }
+   }
+   const rim=add('steering rim',new THREE.TorusGeometry(.165,.016,6,24),inner);
+   rim.position.set(-.408,1.079,-.315);rim.rotation.y=Math.PI/2;rim.rotation.order='ZYX';rim.rotation.z=-.41;
+   outline('dashboard steering column',[[-.69,1.02,-.315],[-.408,1.079,-.315]],inner,.047);
+   outline('steering crosspiece',[[-.408,1.079,-.48],[-.408,1.079,-.15]],inner,.024);
 
    const tyreShape=[[.165,-.089],[.246,-.089],[.272,-.075],[.291,-.052],[.294,-.033],
      [.294,.033],[.291,.052],[.272,.075],[.246,.089],[.165,.089],[.165,-.089]];
@@ -2891,16 +2937,27 @@ export function buildLandscape(K, {mobile=false}={}) {
    }
    const rimGeo=new THREE.ShapeGeometry(rimShape,10);
    const rotorGeo=new THREE.CircleGeometry(.166,24);
-   const hubGeo=new THREE.SphereGeometry(1,12,7);
+   const beadGeo=new THREE.TorusGeometry(.174,.009,6,28);
    for(const side of [-1,1])for(const x of wheelXs){
-     const axleY=side<0?.289:.265;
-     add('rounded seated tyre',tyreGeo,rubber,true).position.set(x,axleY,side*.663);
-     const rotor=add('shadowed wheel dish',rotorGeo,trim);
-     rotor.position.set(x,axleY,side*.726);rotor.rotation.y=side<0?Math.PI:0;
-     const rim=add('seven-spoke silver wheel cover',rimGeo,silver);
-     rim.position.set(x,axleY,side*.748);rim.rotation.y=side<0?Math.PI:0;
-     const hub=add('rounded wheel centre',hubGeo,silver);
-     hub.position.set(x,axleY,side*.749);hub.scale.set(.046,.046,.013);
+     const axleY=side<0 ? .289 : .260;
+     const yaw=x<0?-.33:0,offset=side*.663;
+     function wheel(mesh,depth){
+       mesh.position.set(x+side*depth*Math.sin(yaw),axleY,offset+side*depth*Math.cos(yaw));
+       mesh.rotation.y=yaw+(side<0?Math.PI:0);
+       return mesh;
+     }
+     wheel(add('rounded seated tyre',tyreGeo,rubber,true),0);
+     wheel(add('shadowed wheel dish',rotorGeo,trim),.073);
+     wheel(add('seven-spoke silver wheel cover',rimGeo,silver),.086);
+     wheel(add('rounded wheel centre',hubGeo,silver),.089).scale.set(.047,.047,.014);
+     wheel(add('silver wheel bead',beadGeo,silver),.081);
+     for(let i=0;i<4;i++){
+       const stud=wheel(add('wheel bolt',hubGeo,trim),.094);
+       const dx=.054*Math.cos(i*Math.PI/2);
+       stud.position.x+=dx*Math.cos(yaw);stud.position.z-=dx*Math.sin(yaw);
+       stud.position.y+=.054*Math.sin(i*Math.PI/2);
+       stud.scale.set(.011,.011,.008);
+     }
    }
    function outline(name,points,material,radius){
      const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));
@@ -2933,21 +2990,31 @@ export function buildLandscape(K, {mobile=false}={}) {
      const hit=projection.intersectObject(bareBody,false)[0];
      return hit?.point.y??at(x)[0];
    };
-   const beltPoint=(x,width,side)=>{
-     const z=side*at(x)[1]*width;
-     return [x,hoodSurface(x,z)+.017,z];
-   };
+   // Wrap both lamps around the bonnet instead of spanning the curved
+   // metal with a single flat pane. Two fluted reflector cups sit beneath
+   // each bright rim in the close view looking along the lane.
    for(const side of [-1,1]){
-     const outlinePoints=[[-1.833,.57],[-1.801,.88],[-1.706,.93],[-1.536,.82],[-1.567,.62],[-1.742,.52]];
-     const lens=outlinePoints.flatMap(([x,w],i)=>{
-       const [nx,nw]=outlinePoints[(i+1)%outlinePoints.length];
-       return [beltPoint(x,w,side),beltPoint((x+nx)/2,(w+nw)/2,side)];
+     const lens=(u,v)=>{
+       const tip=(2*u-1)**4,round=(2*v-1)**6;
+       const x=-1.851+.389*v+.037*tip*(1-2*v);
+       const width=carLerp(.525+.179*v+.041*round,.945+.046*v-.059*round,u);
+       const z=side*at(x)[1]*width;
+       return [x,hoodSurface(x,z)+.009+.011*Math.sin(Math.PI*u)*Math.sin(Math.PI*v),z];
+     };
+     panel('swept clear headlamp',lens,lamp,[-1,1,side*.3],18,24,(u,v)=>{
+       const radius=Math.min(Math.hypot((u-.51)*2.52,(v-.354)*3.72),Math.hypot((u-.57)*3.52,(v-.748)*5.56));
+       const edge=Math.min(u,v,1-u,1-v);
+       const value=edge<.028 ? .25 : radius<.22 ? 1.38 : radius<.34 ? .31 :
+         radius<.90 ? .68+.31*Math.sin(u*35+v*9) : radius<1.06 ? 1.3 : .54+.07*Math.cos(62*v);
+       return new THREE.Color(value*.97,value,value*1.035);
      });
-     inset('swept clear headlamp',lens,lamp,[0,1,0],hoodSurface);
-     for(const [x,w] of [[-1.737,.672],[-1.653,.757]]){
-       const [px,py,pz]=beltPoint(x,w,side);
-       ovalDetail('headlamp reflector',px,py+.005,pz,.048,.008,.026,reflector);
-     }
+     const corners=[];
+     for(const edge of [t=>[t,0],t=>[1,t],t=>[1-t,1],t=>[0,1-t]])
+       for(let i=0;i<8;i++)corners.push(lens(...edge(i/8)));
+     outline('headlamp chrome surround',[...corners,corners[0]],silver,.006);
+     const marker=[-1.075,.872,side*(at(-1.075)[1]+.007)];
+     ovalDetail('wing indicator rim',...marker,.036,.023,.006,trim);
+     ovalDetail('wing indicator',marker[0],marker[1],marker[2]+side*.004,.028,.017,.005,reflector);
      const back=endPoint(3,1);
      const tailPoint=(u,v)=>{
        const [x,y,z]=back(.5+side*(.376+u*.116),.12+v*.83);
@@ -2962,8 +3029,24 @@ export function buildLandscape(K, {mobile=false}={}) {
        const [belt,width]=at(x);
        ovalDetail('painted pull handle',x,belt-.08,side*(width+.009),.083,.018,.024,paint);
      }
-     outline('door shut line',[[.09,1.031,side*.747],[.105,.847,side*.802],
-       [.096,.49,side*.798],[.068,.23,side*.756]],seams,.0032);
+     // Fit the shut lines to the actual stamped surface, including the
+     // lower corner over the rear wheel. Keep their curves off the tyres.
+     for(const points of [
+       [[-.987,.944],[-.914,.802],[-.817,.65],[-.791,.386],[-.736,.278]],
+       [[.067,1.027],[.095,.91],[.108,.72],[.096,.49],[.068,.278]],
+       [[1.332,1.07],[1.312,.965],[1.11,.80],[.887,.669],[.785,.57],[.722,.31],[.688,.278]],
+       [[-.736,.278],[-.3,.269],[.068,.278],[.38,.281],[.688,.278]]
+     ]){
+       const path=[];
+       for(let i=0;i<points.length-1;i++)for(let j=0;j<=6;j++){
+         if(i&&j===0)continue;
+         const [x,y]=points[i].map((n,k)=>carLerp(n,points[i+1][k],j/6));
+         projection.set(new THREE.Vector3(x,y,side),new THREE.Vector3(0,0,-side));
+         const hit=projection.intersectObject(bareBody,false)[0];
+         if(hit)path.push([x,y,hit.point.z+side*.001]);
+       }
+       outline('door shut line',path,seams,.0036);
+     }
      ovalDetail('side mirror black mount',-.863,1.085,side*.723,.090,.052,.069,trim);
      ovalDetail('painted mirror housing',-.865,1.091,side*.810,.117,.070,.086,paint);
      ovalDetail('mirror inset',-.823,1.091,side*.818,.033,.054,.067,silver);
@@ -2977,26 +3060,65 @@ export function buildLandscape(K, {mobile=false}={}) {
      const y=.544+i*.036;
      outline('fine grille bar',[[-1.872,y,-.33],[-1.877,y,0],[-1.872,y,.33]],rubber,.007);
    }
-   K.box(car,'Hatchback blank front plate',-1.873,.459,0,.018,.082,.354,reflector);
-   K.box(car,'Hatchback blank rear plate',1.857,.69,0,.020,.089,.371,reflector);
-   outline('rear window wiper',[[1.731,1.081,-.121],[1.706,1.107,.004],[1.685,1.148,.205]],rubber,.011);
-   outline('windscreen wiper',[[-1.075,1.047,-.421],[-1.095,1.053,-.118],[-1.112,1.058,.172]],rubber,.009);
-   // Keep the soft contact darkening on the existing shoulder and the dirt beside it.
-   const shade=document.createElement('canvas');shade.width=shade.height=64;
-   const ctx=shade.getContext('2d'),falloff=ctx.createRadialGradient(32,32,0,32,32,32);
-   falloff.addColorStop(0,'rgba(35,24,19,.58)');falloff.addColorStop(.48,'rgba(35,24,19,.32)');
-   falloff.addColorStop(.79,'rgba(35,24,19,.12)');falloff.addColorStop(1,'rgba(35,24,19,0)');
-   ctx.fillStyle=falloff;ctx.fillRect(0,0,64,64);
+   K.box(car,'Hatchback front plate surround',-1.869,.459,0,.014,.103,.39,trim);
+   K.box(car,'Hatchback blank front plate',-1.878,.459,0,.018,.082,.354,reflector);
+   // Recess and lower lip separate the hatch from its bumper in 14.59.36.
+   K.box(car,'Hatchback rear plate surround',1.862,.663,0,.012,.134,.423,seams);
+   K.box(car,'Hatchback rear plate light',1.871,.749,0,.031,.027,.396,paint);
+   for(const [y,w] of [[.48,.45],[.852,.39]]){
+     const path=[];
+     for(let i=-24;i<=24;i++){
+       const z=i*w/24;
+       projection.set(new THREE.Vector3(2,y,z),new THREE.Vector3(-1,0,0));
+       const p=projection.intersectObject(bareBody,false)[0];
+       if(p)path.push([p.point.x+.001,y,z]);
+     }
+     outline('rear hatch seam',path,seams,.005);
+   }
+   K.box(car,'Hatchback blank rear plate',1.87,.665,0,.018,.098,.392,reflector);
+   function wiper(name,pane,direction,u0,v0,u1,v1,seat){
+     const edge=(u,v,delta)=>{const p=pane(u,v);p[0]+=direction*delta;return p;};
+     const blade=[];
+     for(let i=0;i<=12;i++)blade.push(edge(carLerp(u0,u1,i/12),carLerp(v0,v1,i/12),.012));
+     outline(name,blade,rubber,.011);
+     const link=edge(seat,-.066,.028);
+     outline(name+' arm',[link,edge(seat,.017,.026),edge((u0+u1)/2,(v0+v1)/2,.024)],trim,.009);
+     ovalDetail(name+' spindle',...link,.029,.017,.018,trim);
+   }
+   wiper('windscreen wiper',windscreen,-1,.034,.104,.496,.046,.32);
+   wiper('windscreen wiper',windscreen,-1,.509,.114,.961,.067,.78);
+   wiper('rear window wiper',rearPane,1,.305,.05,.812,.12,.48);
+   const aerial=crownPoint(.5,.073);
+   ovalDetail('roof aerial foot',...aerial,.061,.021,.03,trim);
+   outline('roof aerial',[aerial,[aerial[0]+.373,aerial[1]+.182,0]],trim,.005);
+
+   // Fit the dark footprint to the ground as it rises across the gravel
+   // strip. Keep four tighter patches at the flattened contact surfaces.
+   const shade=document.createElement('canvas');shade.width=256;shade.height=128;
+   const ctx=shade.getContext('2d'),span=4.55,depth=2.32;
+   const patch=(x,z,w,d,alpha)=>{
+     ctx.save();ctx.translate((x/span+.5)*shade.width,(z/depth+.5)*shade.height);
+     ctx.scale(w/span*shade.width,d/depth*shade.height);
+     const falloff=ctx.createRadialGradient(0,0,0,0,0,1);
+     for(const [r,a] of [[0,1],[.45,.88],[.69,.57],[.83,.23],[1,0]])
+       falloff.addColorStop(r,`rgba(24,16,13,${alpha*a})`);
+     ctx.fillStyle=falloff;ctx.fillRect(-1,-1,2,2);ctx.restore();
+   };
+   for(const dx of [-.81,0,.81])patch(dx,0,1.43,1.09,.74);
+   for(const side of [-1,1])for(const x of wheelXs)patch(x,side*.663,.315,.204,.96);
    const shadowMap=new THREE.CanvasTexture(shade);shadowMap.colorSpace=THREE.SRGBColorSpace;
-   const shadowGeom=new THREE.PlaneGeometry(4.14,1.93,2,12);shadowGeom.rotateX(-Math.PI/2);
+   const shadowGeom=new THREE.PlaneGeometry(span,depth,18,48);shadowGeom.rotateX(-Math.PI/2);
    const shadowP=shadowGeom.attributes.position;
+   const road=['Irregular laterite shoulders of the front lane','Narrow asphalt lane curving away from the temple'].map(n=>group.getObjectByName(n));
    for(let i=0;i<shadowP.count;i++){
-     const shoulder=THREE.MathUtils.smoothstep(-shadowP.getZ(i),.25,.34);
-     shadowP.setY(i,shoulder*.029-.027);
+     const x=car.position.x+shadowP.getX(i),z=car.position.z+shadowP.getZ(i);
+     projection.set(new THREE.Vector3(x,1,z),down);
+     const h=projection.intersectObjects(road,false)[0]?.point.y||0;
+     shadowP.setY(i,h+.003-car.position.y);
    }
    shadowGeom.computeVertexNormals();
    add('soft contact on the laterite',shadowGeom,new THREE.MeshBasicMaterial({
-     map:shadowMap,transparent:true,opacity:.88,alphaTest:.05,depthWrite:false
+     map:shadowMap,transparent:true,opacity:.96,alphaTest:.02,depthWrite:false
    }));
   }
   K.blocker(5.8+K.houseShiftX,-2.35,3.85,1.88,.03,1.78);
